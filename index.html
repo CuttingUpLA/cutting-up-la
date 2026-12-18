@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cutting Up: Los Angeles</title>
+<meta name="claude:search" content="A 3D arcade driving game set on rain-slick Los Angeles freeways at night. Weave through traffic with the keyboard, chain near misses for combo points, and unlock ten cars in the garage, from a 1990 luxury sedan to a V12 limousine. Dark, gritty look with sodium lamps, neon, graffiti and a downtown skyline. Racing game, traffic weaving, lane splitting, car unlocks.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,700;1,800&family=Monoton&family=Permanent+Marker&family=Sedgwick+Ave+Display&family=UnifrakturMaguntia&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="view" aria-label="Game view"></canvas>
+
+<div id="loading" class="screen on">
+  <p class="logo"><span class="paint">CUTTING UP</span><span class="tag">Los Angeles</span></p>
+  <div class="bar"><i id="loadbar"></i></div>
+  <p id="loadtext">Starting the engine</p>
+</div>
+
+<section id="menu" class="screen">
+  <h1 class="logo"><span class="paint">CUTTING UP</span><span class="tag">Los Angeles</span></h1>
+  <nav class="main" aria-label="Main menu">
+    <button data-go="play">Play</button>
+    <button data-go="garage">Garage</button>
+    <button data-go="cars">Cars</button>
+    <button data-go="shop">Shop</button>
+    <button data-go="missions">Missions</button>
+    <button data-go="settings">Settings</button>
+    <button data-go="stats">Statistics</button>
+  </nav>
+  <div class="menucar"><b id="m-car"></b><span id="m-info"></span></div>
+</section>
+
+<section id="garage" class="screen">
+  <header class="top"><button class="back" data-go="menu">Back</button><h2>Garage</h2><div class="bank"></div></header>
+  <aside class="spec">
+    <h3 id="g-name"></h3><p id="g-tag"></p>
+    <div class="tabs" id="g-tabs" role="tablist"><button role="tab" data-t="stats">Overview</button><button role="tab" data-t="perf">Performance</button><button role="tab" data-t="style">Style</button></div>
+    <div id="g-body"></div>
+    <button id="g-buy" class="cta"></button><p id="g-note" role="status"></p>
+    <div id="studio" hidden>
+      <h4>Decal studio</h4>
+      <div class="pal" id="st-pal"></div>
+      <h4>On this car: <span id="st-count">0</span> of 12</h4>
+      <div class="placed" id="st-placed"></div>
+      <label>Size<input type="range" id="st-size" min="8" max="100"></label>
+      <label>Rotate<input type="range" id="st-rot" min="-180" max="180"></label>
+      <div class="srow"><button type="button" id="st-mirror">Copy to other side</button><button type="button" class="danger" id="st-del">Remove</button></div>
+      <button type="button" class="cta" id="st-done">Done</button>
+    </div>
+  </aside>
+  <button class="arrow l" id="g-prev" aria-label="Previous car"></button><button class="arrow r" id="g-next" aria-label="Next car"></button>
+  <div class="strip" id="g-strip"></div>
+  <p class="hint">Drag to rotate. Scroll to zoom.</p>
+  <p id="studio-tip" hidden></p>
+</section>
+
+<section id="cars" class="screen solid">
+  <header class="top"><button class="back" data-go="menu">Back</button><h2>Cars</h2><div class="bank"></div></header>
+  <h3>Dealership</h3><div class="grid" id="c-grid"></div>
+  <h3>Exclusive cars</h3><p class="small">Only from Pink Slip crates in the Shop. The rarer the car, the faster it goes.</p><div class="grid" id="c-ex"></div>
+</section>
+
+<section id="missions" class="screen solid">
+  <header class="top"><button class="back" data-go="menu">Back</button><h2>Missions</h2><div class="bank"></div></header>
+  <div class="mcols">
+    <div><div id="mi-ready"></div><div class="perhead"><h3>Daily</h3><span id="mi-dt"></span></div><p class="small">Progress adds up over every run today.</p><div id="mi-daily"></div><div class="perhead"><h3>Weekly</h3><span id="mi-wt"></span></div><p class="small">Bigger jobs. Progress adds up all week and resets Monday.</p><div id="mi-weekly"></div><h3>Run missions</h3><p class="small">Finish these in a single run. When you complete one, a new one takes its place.</p><div id="mi-list"></div></div>
+    <div><h3>Milestones</h3><p class="small">Lifetime goals. These pay out on their own as you play.</p><div id="ms-list"></div></div>
+  </div>
+</section>
+
+<section id="shop" class="screen solid">
+  <header class="top"><button class="back" data-go="menu">Back</button><h2>Shop</h2><div class="bank"></div></header>
+  <div class="dealhead"><h3>Daily deals</h3><span id="sh-timer"></span></div>
+  <div class="items deals" id="sh-deals"></div>
+  <div><h3>Pink Slips</h3><p class="small">Crates that pay out in cars and cosmetics. Exclusive cars only come from here. Odds are on every crate, and repeats are cashed in for Guap.</p></div>
+  <div class="crates" id="sh-crates"></div>
+  <h3>Liveries</h3><div class="items" id="sh-livery"></div>
+  <h3>Stickers</h3><div class="items" id="sh-sticker"></div>
+  <h3>Boost trails</h3><div class="items" id="sh-trail"></div>
+  <p class="small" id="sh-note"></p>
+</section>
+
+<section id="settings" class="screen solid">
+  <header class="top"><button class="back" data-go="back">Back</button><h2>Settings</h2></header>
+  <div class="cols">
+    <form id="s-form">
+      <h3>Sound</h3>
+      <label>Master volume<input type="range" id="s-master" min="0" max="100"><output></output></label>
+      <label>Music volume<input type="range" id="s-music" min="0" max="100"><output></output></label>
+      <label>Sound effects volume<input type="range" id="s-sfx" min="0" max="100"><output></output></label>
+      <label class="tog">Background music<input type="checkbox" id="s-musicOn"></label>
+      <h3>Your music</h3>
+      <div class="mus">
+        <div class="mbar"><button type="button" class="cta" id="s-add">Add songs</button><button type="button" class="cta ghost" id="s-skip">Next song</button><input type="file" id="s-files" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" multiple hidden></div>
+        <ol id="s-tracks"></ol>
+        <label class="tog">Shuffle<input type="checkbox" id="s-shuffle"></label>
+        <p class="small" id="s-mnote">Songs are saved in this browser only and are never uploaded. With none added, the built-in soundtrack plays.</p>
+      </div>
+      <h3>Radio</h3>
+      <p class="small" id="s-radio-hint"></p>
+      <div class="mus"><div class="stations" id="s-stations"></div><div class="beats" id="s-beats"></div>
+      </div>
+      <h3>Video and camera</h3>
+      <div class="row"><span id="s-ql">Graphics quality</span><div class="seg" id="s-quality" role="radiogroup" aria-labelledby="s-ql"></div></div>
+      <label>Camera sensitivity<input type="range" id="s-sensitivity" min="0" max="100"><output></output></label>
+      <label class="tog">Camera shake<input type="checkbox" id="s-shake"></label>
+    </form>
+    <div>
+      <h3>Controls</h3>
+      <div id="s-keys"></div>
+      <button class="plain" id="s-resetkeys">Restore default controls</button>
+      <p class="small">Arrow keys always work too. Escape pauses.</p>
+    </div>
+  </div>
+</section>
+
+<section id="stats" class="screen solid">
+  <header class="top"><button class="back" data-go="menu">Back</button><h2>Statistics</h2><div class="bank"></div></header>
+  <div class="statgrid" id="st-grid"></div>
+  <div class="wipe"><button class="plain" id="st-wipe">Erase all progress</button><span id="st-msg" role="status"></span></div>
+</section>
+
+<section id="pause" class="screen dim">
+  <h2 class="big">Paused</h2>
+  <nav class="main"><button data-go="resume">Resume</button><button data-go="restart">Restart</button><button data-go="settings">Settings</button><button data-go="quit">Main menu</button></nav>
+</section>
+
+<section id="results" class="screen">
+  <div class="sheet">
+    <h2>Wasted</h2><p id="r-sub"></p>
+    <div class="final"><span>Final score</span><b id="r-score">0</b></div>
+    <dl><div><dt>Best score</dt><dd id="r-best"></dd></div><div><dt>Near misses</dt><dd id="r-near"></dd></div><div><dt>Distance</dt><dd id="r-dist"></dd></div><div><dt>Highest combo</dt><dd id="r-combo"></dd></div><div><dt>Drift points</dt><dd id="r-drift"></dd></div><div><dt>Time</dt><dd id="r-time"></dd></div></dl>
+    <ul id="r-rewards"></ul>
+    <p id="r-bank"></p>
+    <div class="btns"><button class="cta" data-go="restart">Restart</button><button class="cta ghost" data-go="menu">Main menu</button></div>
+    <button class="cta" id="r-collect" data-go="missions" hidden></button>
+    <button class="plain" id="r-unlock" data-go="garage"></button>
+  </div>
+</section>
+
+<div id="hud" aria-hidden="true">
+  <div class="tl"><div class="score" id="h-score">0</div><div class="best">Best <b id="h-best">0</b></div><div class="clock"><b id="h-time">0:00.0</b><span id="h-lvl">Traffic level 1</span></div><div class="combo" id="h-combo"><b id="h-mult">x1</b><i><u id="h-ctime"></u></i></div></div>
+  <div class="tr"><div class="map"><canvas id="h-map"></canvas></div><div id="h-area"></div><ul id="h-miss"></ul></div>
+  <div class="bl"><div class="abil" id="h-abil" hidden><span><b id="h-abil-k"></b><em id="h-abil-n"></em></span><i><u id="h-abil-u"></u></i></div><div class="cname" id="h-car"></div><div class="cond" id="h-cond"><span>Body</span><i><u id="h-health"></u></i></div></div>
+  <div class="br"><div class="rpm" id="h-rpm"></div><div class="spd"><span class="gear" id="h-gear">1</span><b id="h-mph">0</b><em>mph</em></div><div class="nos"><span>Boost</span><i><u id="h-boost"></u></i></div></div>
+  <div id="h-drift"><span>Drift</span><b id="h-drift-n">0</b><i><u></u></i></div><div id="pops"></div><div id="floats"></div><div class="tips" id="h-tips"></div>
+</div>
+<div id="vignette"></div>
+<div id="toasts" aria-live="polite"></div>
+<div id="nowcard" aria-live="polite"><i class="emb"></i><div><small></small><b></b><span></span><em></em></div></div>
+<div id="radio" hidden><div class="ring" id="rd-ring"></div><div class="rcore"><small id="rd-freq"></small><b id="rd-name"></b><span>Release to tune</span></div></div>
+<div id="wasted"><span data-t="WASTED">WASTED</span></div>
+<div id="swipe"></div>
+<div id="crate"><div class="flash"></div><div class="rays"></div><div class="box"><div class="lid"></div><b class="cname"></b></div>
+  <div class="prize"><em class="rar"></em><div class="pa"></div><h3></h3><p></p></div>
+  <div class="cbtns"><button class="cta" id="cr-again"></button><button class="cta ghost" id="cr-done">Done</button></div></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
