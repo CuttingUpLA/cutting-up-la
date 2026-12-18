@@ -1,6 +1,7 @@
 // Menus, HUD and on-screen notifications. Talks to the game only through the callbacks in `on`.
 import { CARS, carById } from './cardata.js';
 import { save, store, wipe, canSave, DEFAULT_KEYS } from './save.js';
+import { cloud } from './cloud.js';
 import { audio } from './audio.js';
 import { clamp } from './mesh.js';
 import { QUALITY } from './render.js';
@@ -123,6 +124,20 @@ export const ui = {
     $('st-placed').innerHTML = L.map((d, i) => `<button type="button" data-i="${i}" aria-pressed="${i === S.sel}"></button>`).join(''); [...$('st-placed').children].forEach((b, i) => { b.textContent = (d => (d.kind === 'livery' ? LIVERIES : STICKERS).find(o => o.id === d.id)?.name)(L[i]); b.onclick = () => { S.sel = i; S.pick = null; this.renderStudio(); }; });
     const d = L[S.sel]; for (const id of ['st-size', 'st-rot', 'st-del', 'st-mirror']) $(id).disabled = !d; if (d) { $('st-size').value = Math.round(d.size / (d.kind === 'livery' ? .5 : .7) * 100); $('st-rot').value = Math.round((d.rot || 0) * 180 / Math.PI); } this.fill();
     $('studio-tip').textContent = S.pick ? 'Click anywhere on your car to stick it' : d ? 'Drag the decal to move it. Drag the background to turn the car.' : L.length ? 'Pick a decal to add, or click one on the car to edit it' : 'Pick a sticker or graphic on the left';
+  },
+  /** The account chip on the main menu. */
+  acct() {
+    const e = $('acct'); if (!e) return; const s = cloud.state; e.hidden = s === 'unavailable'; if (e.hidden) return;
+    if (s === 'off' || (s === 'error' && !cloud.user)) e.innerHTML = `<button type="button" class="gbtn" data-a="in"><i>G</i>Sign in with Google</button><small></small>`;
+    else if (s === 'loading') e.innerHTML = `<button type="button" class="gbtn" disabled><i>G</i>Signing in...</button><small>Loading your garage</small>`;
+    else e.innerHTML = `<div class="who"><i></i><div><b></b><small></small></div></div><button type="button" class="out" data-a="out">Sign out</button>`;
+    const sm = e.querySelector('small');
+    if (sm && !sm.textContent) sm.textContent = s === 'error' ? cloud.msg : s === 'saving' ? 'Saving...' : s === 'saved' ? 'Progress saved to your account' : 'Save your progress across devices';
+    if (cloud.user && e.querySelector('.who')) { e.querySelector('.who i').textContent = (cloud.name || '?')[0].toUpperCase(); e.querySelector('.who b').textContent = cloud.name; e.classList.toggle('err', s === 'error'); }
+    else e.classList.toggle('err', s === 'error');
+    const bi = e.querySelector('[data-a=in]'), bo = e.querySelector('[data-a=out]');
+    if (bi) bi.onclick = () => { audio.start(); audio.click?.(); cloud.signIn(); };
+    if (bo) bo.onclick = async () => { bo.disabled = true; bo.textContent = 'Saving...'; await cloud.signOut(); this.acct(); };
   },
   bank() { for (const b of document.querySelectorAll('.bank')) b.innerHTML = `${num(save.points)}<small>Guap</small>`; },
   buyOrSelect() {

@@ -18,6 +18,7 @@ import { Pickups, HEAL } from './pickups.js';
 import { liveryTexture, stickerTexture } from './textures.js';
 import { Studio, applyDecals, decalsOf } from './decals.js';
 import { STATIONS } from './beats.js';
+import { cloud } from './cloud.js';
 
 const $ = id => document.getElementById(id), R = (a, b) => a + Math.random() * (b - a), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const STEP = 1 / 120;
@@ -253,7 +254,10 @@ async function boot() {
   Object.assign(audio.cfg, { master: save.settings.master, music: save.settings.music, musicOn: save.settings.musicOn, sfx: save.settings.sfx }); addEventListener('resize', () => { r.resize(); fx.resize(innerHeight * r.gl.getPixelRatio(), cam.c.fov); cam.c.fov += .02; }); addEventListener('pointerdown', () => audio.start(), { once: true }); addEventListener('keydown', () => audio.start(), { once: true });
   // warm up shaders for both scenes so the first run doesn't hitch
   await next('Compiling the night', .98); world.mode(true); showCar(save.selected); world.reset(0); traffic.reset(0); world.mode(false); world.update(0, 0, 0); fx.sparks(0, 1, 0, 3); fx.tyre(0, 0, 1, 1); fx.update(.01, 0, 0); for (const c of world.live.values()) c.g.visible = true; r.gl.compile(r.scene, r.camera);
-  toMenu(); ui.badge(); $('loading').classList.remove('on'); last = performance.now(); if (!window.__manual) requestAnimationFrame(frame);
+  toMenu(); ui.badge(); $('loading').classList.remove('on');
+  // optional Google sign-in; saves are only swapped while sitting in the menus
+  cloud.onChange = () => ui.acct(); cloud.canSwap = () => game.mode === 'menu';
+  cloud.onLoad = () => { if (game.mode === 'menu') { showCar(save.selected); ui.show(ui.screen || 'menu', false); } ui.bank(); ui.badge(); }; ui.acct(); if (!window.__noCloud) cloud.init(); last = performance.now(); if (!window.__manual) requestAnimationFrame(frame);
   window.CUT = { studio, pickups, game, player, traffic, world, fx, r, cam, go, tick, held, save, ui, audio, wreck };
 }
 boot().catch(e => { $('loadtext').textContent = 'The game could not start: ' + e.message + '. It needs a browser with WebGL 2 turned on.'; console.error(e); });

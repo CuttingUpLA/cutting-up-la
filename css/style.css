@@ -236,3 +236,13 @@ input[type=checkbox]{appearance:none;-webkit-appearance:none;width:62px;height:3
 /* on menu screens the now-playing card sits bottom right, clear of headers */
 body:has(.screen.solid.on,#results.on,#pause.on) #nowcard{top:auto;bottom:22px;left:auto;right:22px;transform:translate(0,140%)}body:has(.screen.solid.on,#results.on,#pause.on) #nowcard.on{transform:none}
 body:has(#results.on) #nowcard{left:22px;right:auto}
+/* account chip on the main menu */
+.acct{position:absolute;top:22px;right:26px;z-index:3;display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:360px;text-align:right}
+.acct small{color:var(--m);font-size:15px}.acct.err small{color:#ff8a7a}
+.gbtn{display:flex;align-items:center;gap:10px;padding:9px 16px 9px 10px;background:#f6f3ee;color:#1d1a17;font-weight:700;font-size:17px;border-radius:4px;box-shadow:0 6px 18px #0007}
+.gbtn i{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#fff;font:800 17px/1 Arial,sans-serif;font-style:normal;color:#4285f4;box-shadow:inset 0 0 0 1px #0002}
+.gbtn:hover{background:#fff}.gbtn:disabled{opacity:.7}
+.acct .who{display:flex;align-items:center;gap:10px;background:#0b0908cc;padding:8px 14px 8px 8px;border-left:4px solid var(--o)}
+.acct .who>i{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--o);color:#120a04;font:400 20px/1 var(--disp);font-style:normal}
+.acct .who b{display:block;font-weight:700;font-size:17px;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.acct .who small{display:block}
+.acct .out{padding:5px 12px;background:#3a3129;font-size:15px;font-weight:600}.acct .out:hover{background:#54473a}
