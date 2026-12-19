@@ -35,13 +35,13 @@ export const BEATS = [
 ];
 /** Beats produced by JV, streamed from the game's own music folder. */
 export const FILES = {
-  'peysoh': ['Peysoh Type Beat', 'Prod. JV'], 'youngjoc': ['Young Joc x MNW Bareface Type Beat', 'Prod. Eli x JV'], 'gfunk-bxb': ['G-Funk (MC Bxb x Chico Gee Type Beat)', 'Prod. JV'],
-  'antpeep': ['Antpeep Type Beat', 'Prod. JV'], 'bareface-ebk': ['Bareface x EBK Jaaybo Type Beat', 'Prod. JV'], 'me-u-flip': ['Me and U Flip', 'Prod. JV'],
-  '1kay': ['1kay Type Beat', 'Prod. JV'], '03greedo': ['03 Greedo Type Beat', 'Prod. JV'], 'otm-peysoh': ['OTM x Peysoh Type Beat', 'Prod. JV'],
-  'peysoh-guerro-1': ['Peysoh x Babyface Guerro Type Beat', 'Prod. JV'], 'peysoh-guerro-2': ['Peysoh x Babyface Guerro Type Beat II', 'Prod. JV'], 'shoreline-party': ['Shoreline Mafia Party Type Beat', 'Prod. JV'],
-  'shoreline': ['Shoreline Mafia Type Beat', 'Prod. JV'], 'socal': ['SoCal Type Beat', 'Prod. JV'], 'splurge-guerro': ['Splurge x Babyface Guerro Type Beat', 'Prod. JV'],
-  'trackmoney-wood': ['TrackMoney P x Babyfacewood Type Beat', 'Prod. JV'], '1takejay-kalan': ['1TakeJay x Kalan.FrFr Type Beat', 'Prod. JV'], 'gfunk-snoop': ['G-Funk (Snoop Dogg x MC Bxb Type Beat)', 'Prod. Timdub x JV'],
-  'chill-la': ['Chill LA Vibe Cookup', 'Prod. JV'],
+  'peysoh': ['Boyle Heights Nights', 'Prod.JV'], 'youngjoc': ['Pacoima Pull Up', 'Prod.JV x Eli'], 'gfunk-bxb': ['Crenshaw Sunday', 'Prod.JV'],
+  'antpeep': ['Slauson Swap Meet', 'Prod.JV'], 'bareface-ebk': ['Figueroa After Dark', 'Prod.JV'], 'me-u-flip': ['Venice Boardwalk', 'Prod.JV'],
+  '1kay': ['Long Beach Lows', 'Prod.JV'], '03greedo': ['Watts Towers', 'Prod.JV'], 'otm-peysoh': ['Inglewood Hustle', 'Prod.JV'],
+  'peysoh-guerro-1': ['Whittier Blvd', 'Prod.JV'], 'peysoh-guerro-2': ['Whittier Blvd II', 'Prod.JV'], 'shoreline-party': ['Echo Park Kickback', 'Prod.JV'],
+  'shoreline': ['Hawthorne Blvd', 'Prod.JV'], 'socal': ['SoCal Summer', 'Prod.JV'], 'splurge-guerro': ['Highland Park', 'Prod.JV'],
+  'trackmoney-wood': ['Leimert Park', 'Prod.JV'], '1takejay-kalan': ['San Pedro Docks', 'Prod.JV'], 'gfunk-snoop': ['Sunset and Vine', 'Prod.JV x Timdub'],
+  'chill-la': ['PCH at Dusk', 'Prod.JV'],
 };
 /** Per-file loudness correction measured from the masters, so stations sit at an even level. */
 export const FILE_GAIN = {"03greedo": 0.514, "1kay": 0.395, "1takejay-kalan": 0.632, "antpeep": 0.348, "bareface-ebk": 0.264, "chill-la": 0.98, "gfunk-bxb": 1.125, "gfunk-snoop": 1.607, "me-u-flip": 0.317, "otm-peysoh": 0.632, "peysoh-guerro-1": 0.408, "peysoh-guerro-2": 0.618, "peysoh": 0.418, "shoreline-party": 0.514, "shoreline": 0.557, "socal": 0.59, "splurge-guerro": 0.332, "trackmoney-wood": 0.686, "youngjoc": 0.433};
@@ -75,10 +75,12 @@ export class BeatBox {
     this.a = a; const c = this.c = a.ctx; this.bus = c.createGain(); this.bus.gain.value = .8; this.pre = c.createGain(); this.pre.gain.value = .55; this.pre.connect(this.bus); this.bus.connect(a.music); this.mus = this.bus;
     const vs = c.createGain(); vs.gain.value = .5; this.bus.connect(vs); vs.connect(a.verb); this.send = c.createGain(); this.send.gain.value = 1; this.send.connect(a.verb);
     const sh = this.shaper = c.createWaveShaper(), k = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; k[i] = Math.tanh(x * 2.6); } sh.curve = k; const so = c.createGain(); so.gain.value = .4; sh.connect(so); so.connect(this.pre);
-    this.order = [0]; this.ix = 0; this.heat = 0; this.active = false;
+    this.order = [0]; this.ix = 0; this.heat = 0; this.active = false; this.rate = 1; this.cents = 0;
   }
   play(i, t0) { this.order = [i]; this.ix = 0; this.active = true; this.begin(t0 ?? this.c.currentTime + .05); }
   stop() { this.active = false; }
+  /** Tape-style speed: <1 plays slower and lower (crash slow motion). Applies from the next scheduled note. */
+  setRate(r) { this.rate = r; this.cents = 0; } // tempo only: notes keep their pitch
   get track() { return BEATS[this.order[this.ix % this.order.length]]; }
   begin(t0) { const T = this.track; this.T = T; this.ti = this.order[this.ix % this.order.length]; this.pre.gain.setTargetAtTime(.55 * (T.gain || 1), t0, .05); this.mel = melody(T); this.bar = 0; this.step = 0; this.next = t0; this.prev808 = null; this.prevLead = null; }
 
@@ -86,12 +88,12 @@ export class BeatBox {
   env(g, t, v, a, len, rel = .06) { g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.setValueAtTime(v, t + Math.max(a, len - rel)); g.gain.exponentialRampToValueAtTime(.0001, t + len); }
   osc(type, f, t, len, v, dest, o = {}) {
     const c = this.c, s = c.createOscillator(), g = c.createGain(); s.type = type; if (o.from) { s.frequency.setValueAtTime(o.from, t); s.frequency.exponentialRampToValueAtTime(f, t + (o.gl ?? .06)); } else s.frequency.setValueAtTime(f, t);
-    if (o.to) s.frequency.exponentialRampToValueAtTime(o.to, t + (o.tl ?? len)); if (o.det) s.detune.value = o.det; let n = s;
+    if (o.to) s.frequency.exponentialRampToValueAtTime(o.to, t + (o.tl ?? len)); s.detune.value = (o.det || 0) + this.cents; let n = s;
     if (o.lp) { const l = c.createBiquadFilter(); l.type = 'lowpass'; l.frequency.setValueAtTime(o.lp, t); if (o.lpTo) l.frequency.exponentialRampToValueAtTime(o.lpTo, t + len); l.Q.value = o.q ?? .8; s.connect(l); n = l; }
     if (o.vib) { const lf = c.createOscillator(), lg = c.createGain(); lf.frequency.value = o.vib; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(f * .018, t + Math.min(.4, len * .6)); lf.connect(lg); lg.connect(s.frequency); lf.start(t); lf.stop(t + len + .05); }
     this.env(g, t, v, o.atk ?? .005, len, o.rel); n.connect(g); g.connect(dest || this.pre); if (o.verb) g.connect(this.send); s.start(t); s.stop(t + len + .05); return s;
   }
-  noise(t, len, v, f, type = 'highpass', q = .7, dest) { const c = this.c, s = c.createBufferSource(), g = c.createGain(), l = c.createBiquadFilter(); s.buffer = this.a.noise; l.type = type; l.frequency.value = f; l.Q.value = q; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + len); s.connect(l); l.connect(g); g.connect(dest || this.pre); s.start(t, Math.random()); s.stop(t + len + .02); return g; }
+  noise(t, len, v, f, type = 'highpass', q = .7, dest) { const c = this.c, s = c.createBufferSource(), g = c.createGain(), l = c.createBiquadFilter(); s.buffer = this.a.noise; s.detune.value = this.cents; l.type = type; l.frequency.value = f; l.Q.value = q; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + len); s.connect(l); l.connect(g); g.connect(dest || this.pre); s.start(t, Math.random()); s.stop(t + len + .02); return g; }
   kick(t, hard) { this.osc('sine', 46, t, hard ? .45 : .32, .95, this.shaper, { from: hard ? 180 : 140, gl: .06 }); this.noise(t, .012, .25, 2500); }
   snare(t) { this.osc('triangle', 215, t, .14, .34, null, { to: 168 }); const g = this.noise(t, .24, .34, 1900, 'bandpass', .8); g.connect(this.send); this.noise(t, .09, .2, 6200); this.noise(t + .008, .12, .16, 1200, 'bandpass', 1.2); }
   clap(t, big) { for (const d of [0, .011, .023]) this.noise(t + d, big ? .16 : .12, .3, 1400, 'bandpass', 1.1); const g = this.noise(t + .03, .4, .08, 1600, 'bandpass', .8); g.connect(this.send); }
@@ -116,7 +118,7 @@ export class BeatBox {
     }
   }
   talk(t, f, len, v = .07) { // a talkbox-ish vowel: buzz through two moving formants
-    const c = this.c, s = c.createOscillator(), g = c.createGain(), f1 = c.createBiquadFilter(), f2 = c.createBiquadFilter(), d = len; s.type = 'sawtooth'; s.frequency.setValueAtTime(this.prevLead || f, t); s.frequency.exponentialRampToValueAtTime(f, t + .08);
+    const c = this.c, s = c.createOscillator(), g = c.createGain(), f1 = c.createBiquadFilter(), f2 = c.createBiquadFilter(), d = len; s.type = 'sawtooth'; s.detune.value = this.cents; s.frequency.setValueAtTime(this.prevLead || f, t); s.frequency.exponentialRampToValueAtTime(f, t + .08);
     for (const [fl, a, b] of [[f1, 750, 320], [f2, 1200, 850]]) { fl.type = 'bandpass'; fl.Q.value = 6; fl.frequency.setValueAtTime(b, t); fl.frequency.exponentialRampToValueAtTime(a, t + .1); fl.frequency.exponentialRampToValueAtTime(b, t + d); s.connect(fl); fl.connect(g); }
     this.env(g, t, v * 3, .02, d); g.connect(this.pre); g.connect(this.send); s.start(t); s.stop(t + d + .05); this.prevLead = f;
   }
@@ -140,7 +142,7 @@ export class BeatBox {
   tick(on) {
     const c = this.c; if (!this.active || !this.T) return;
     while (this.next < c.currentTime + .18) {
-      const T = this.T, S = this.S = 60 / T.bpm / 4, p = this.step % 16, bar = this.bar, nb = T.bars, sw = p % 2 ? S * T.swing : 0, t = this.next + sw;
+      const T = this.T, S = this.S = 60 / T.bpm / 4 / this.rate, p = this.step % 16, bar = this.bar, nb = T.bars, sw = p % 2 ? S * T.swing : 0, t = this.next + sw;
       const ch = T.chords[bar % T.chords.length], root = T.root + ch[0], intro = bar < 4, outro = bar >= nb - 4, hook = !intro && !outro && Math.floor((bar - 4) / 8) % 2 === 1, fill = bar % 8 === 7 && p >= 12, D = T.drums, hit = (pat, i = p) => pat && pat[i] && pat[i] !== '.';
       if (on) {
         if (!outro || bar < nb - 2) {

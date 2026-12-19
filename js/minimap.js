@@ -1,6 +1,7 @@
 // Mini map: a glowing ribbon of road, soft dots for traffic, cyan for slushies, the player as a bright arrow.
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const STEP = 4, AHEAD = 200, BEHIND = 50, AX = 1.25, AY = .78;
-export function drawMap(cv, P, traffic, world, pickups) {
+export function drawMap(cv, P, traffic, world, pickups, marks = []) {
   const dpr = Math.min(2, devicePixelRatio || 1), W = cv.clientWidth || 190, H = cv.clientHeight || 190;
   if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
@@ -16,7 +17,8 @@ export function drawMap(cv, P, traffic, world, pickups) {
   g.shadowColor = '#ff8420'; g.shadowBlur = 14; path(0); g.strokeStyle = '#ff84208c'; g.lineWidth = 24 * AX; g.stroke();
   g.shadowBlur = 0; path(0); g.strokeStyle = '#1a120c'; g.lineWidth = 24 * AX - 4; g.stroke();
   const dot = (d, L, r, col, blur) => { if (d < -BEHIND || d > AHEAD) return; const [x, y] = off(at(d), L); g.shadowColor = col; g.shadowBlur = blur; g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
-  for (const c of traffic.cars) dot(c.s - P.s, c.x, c.big ? 3.6 : 2.6, c.loose ? '#6a625a' : c.acc < -1 ? '#ff4a32' : '#f3e6cc', 6);
+  for (const c of traffic.cars) dot(c.s - P.s, c.x, c.vip ? 4.4 : c.big ? 3.6 : 2.6, c.loose ? '#6a625a' : c.vip ? '#ffc13a' : c.ramp ? '#ffe24a' : c.acc < -1 ? '#ff4a32' : '#f3e6cc', c.vip ? 14 : 6);
+  for (const m of marks) { const d = clamp(m.s - P.s, -BEHIND, AHEAD - 4); if (m.ring) { const [x, y] = off(at(d), m.x); g.shadowColor = m.col; g.shadowBlur = 12; g.strokeStyle = m.col; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, m.r, 0, 7); g.stroke(); } else dot(d, m.x, m.r, m.col, 10); }
   for (const it of pickups?.items || []) dot(it.s - P.s, it.x, 3.4, '#45d4ff', 12);
   const p = at(0), [x, y] = off(p, P.x); g.save(); g.translate(x, y); g.rotate(p.h - P.yaw); g.shadowColor = '#ffb35c'; g.shadowBlur = 16; g.fillStyle = '#fff3dc';
   g.beginPath(); g.moveTo(0, -8); g.lineTo(5.5, 6); g.lineTo(0, 3); g.lineTo(-5.5, 6); g.closePath(); g.fill(); g.restore();

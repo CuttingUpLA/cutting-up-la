@@ -29,8 +29,11 @@
     <button data-go="missions">Missions</button>
     <button data-go="settings">Settings</button>
     <button data-go="stats">Statistics</button>
+    <button data-go="patch">Patch notes<i class="newdot" id="m-new" hidden>New</i></button>
   </nav>
+  <div class="mside"><div class="lvl" id="m-lvl"></div><button type="button" class="inc" id="m-inc" hidden></button><button type="button" class="dailybtn" id="m-daily" hidden>Daily reward ready</button></div>
   <div class="menucar"><b id="m-car"></b><span id="m-info"></span></div>
+  <div class="ver" id="ver"></div>
   <div id="acct" class="acct" hidden></div>
 </section>
 
@@ -53,15 +56,16 @@
     </div>
   </aside>
   <button class="arrow l" id="g-prev" aria-label="Previous car"></button><button class="arrow r" id="g-next" aria-label="Next car"></button>
-  <div class="strip" id="g-strip"></div>
+  <div class="strip" id="g-strip"></div><div class="sbar" id="g-sbar"><u></u></div>
   <p class="hint">Drag to rotate. Scroll to zoom.</p>
   <p id="studio-tip" hidden></p>
 </section>
 
 <section id="cars" class="screen solid">
   <header class="top"><button class="back" data-go="menu">Back</button><h2>Cars</h2><div class="bank"></div></header>
+  <div class="inchead"><div><h3>Garage income</h3><p class="small">Every car you own earns Guap by the hour, even when you're not playing. Rarer cars earn faster and hold more.</p></div><span id="c-inc-t"></span><button type="button" class="cta" id="c-collect"></button></div>
   <h3>Dealership</h3><div class="grid" id="c-grid"></div>
-  <h3>Exclusive cars</h3><p class="small">Only from Pink Slip crates in the Shop. The rarer the car, the faster it goes.</p><div class="grid" id="c-ex"></div>
+  <h3>Exclusive cars</h3><p class="small">From Pink Slip crates in the Shop, or unlocked by reaching a level. The rarer the car, the faster it goes.</p><div class="grid" id="c-ex"></div>
 </section>
 
 <section id="missions" class="screen solid">
@@ -74,13 +78,11 @@
 
 <section id="shop" class="screen solid">
   <header class="top"><button class="back" data-go="menu">Back</button><h2>Shop</h2><div class="bank"></div></header>
-  <div class="dealhead"><h3>Daily deals</h3><span id="sh-timer"></span></div>
-  <div class="items deals" id="sh-deals"></div>
+  <div class="ihead"><h3>Item shop</h3><span id="sh-itimer"></span></div>
+  <div class="isec"><h4>Featured</h4><div class="feat" id="sh-feat"></div></div>
+  <div class="isec"><h4>Daily</h4><div class="dgrid" id="sh-daily"></div></div>
   <div><h3>Pink Slips</h3><p class="small">Crates that pay out in cars and cosmetics. Exclusive cars only come from here. Odds are on every crate, and repeats are cashed in for Guap.</p></div>
   <div class="crates" id="sh-crates"></div>
-  <h3>Liveries</h3><div class="items" id="sh-livery"></div>
-  <h3>Stickers</h3><div class="items" id="sh-sticker"></div>
-  <h3>Boost trails</h3><div class="items" id="sh-trail"></div>
   <p class="small" id="sh-note"></p>
 </section>
 
@@ -118,6 +120,13 @@
   </div>
 </section>
 
+<section id="patch" class="screen solid">
+  <header class="top"><button class="back" data-go="menu">Back</button><h2>Patch notes</h2></header>
+  <div id="pn-list"></div>
+</section>
+
+<div id="daily" class="modal" hidden><div class="dbox"><h2>Daily reward</h2><p class="small" id="d-sub"></p><ol id="d-track"></ol><button type="button" class="cta" id="d-claim">Claim</button><button type="button" class="plain" id="d-close">Later</button></div></div>
+
 <section id="stats" class="screen solid">
   <header class="top"><button class="back" data-go="menu">Back</button><h2>Statistics</h2><div class="bank"></div></header>
   <div class="statgrid" id="st-grid"></div>
@@ -133,6 +142,7 @@
   <div class="sheet">
     <h2>Wasted</h2><p id="r-sub"></p>
     <div class="final"><span>Final score</span><b id="r-score">0</b></div>
+    <div class="xp" id="r-xp"><div class="lv"><span>Level</span><b id="r-lv">1</b></div><div class="xbar"><div class="xt"><span id="r-xpg"></span><em id="r-xpt"></em></div><i><u id="r-xpu"></u></i><p id="r-mast"></p></div></div>
     <dl><div><dt>Best score</dt><dd id="r-best"></dd></div><div><dt>Near misses</dt><dd id="r-near"></dd></div><div><dt>Distance</dt><dd id="r-dist"></dd></div><div><dt>Highest combo</dt><dd id="r-combo"></dd></div><div><dt>Drift points</dt><dd id="r-drift"></dd></div><div><dt>Time</dt><dd id="r-time"></dd></div></dl>
     <ul id="r-rewards"></ul>
     <p id="r-bank"></p>
@@ -143,11 +153,11 @@
 </section>
 
 <div id="hud" aria-hidden="true">
-  <div class="tl"><div class="score" id="h-score">0</div><div class="best">Best <b id="h-best">0</b></div><div class="clock"><b id="h-time">0:00.0</b><span id="h-lvl">Traffic level 1</span></div><div class="combo" id="h-combo"><b id="h-mult">x1</b><i><u id="h-ctime"></u></i></div></div>
+  <div class="tl"><div class="score" id="h-score">0</div><div class="cash" id="h-cash"><span>Guap</span><b>0</b></div><div class="x2" id="h-x2"><b>2X GUAP</b><em id="h-x2-t">20s</em><i><u id="h-x2-u"></u></i></div><div class="best">Best <b id="h-best">0</b></div><div class="clock"><b id="h-time">0:00.0</b><span id="h-lvl">Traffic level 1</span></div><div class="combo" id="h-combo"><b id="h-mult">x1</b><i><u id="h-ctime"></u></i></div></div>
   <div class="tr"><div class="map"><canvas id="h-map"></canvas></div><div id="h-area"></div><ul id="h-miss"></ul></div>
   <div class="bl"><div class="abil" id="h-abil" hidden><span><b id="h-abil-k"></b><em id="h-abil-n"></em></span><i><u id="h-abil-u"></u></i></div><div class="cname" id="h-car"></div><div class="cond" id="h-cond"><span>Body</span><i><u id="h-health"></u></i></div></div>
   <div class="br"><div class="rpm" id="h-rpm"></div><div class="spd"><span class="gear" id="h-gear">1</span><b id="h-mph">0</b><em>mph</em></div><div class="nos"><span>Boost</span><i><u id="h-boost"></u></i></div></div>
-  <div id="h-drift"><span>Drift</span><b id="h-drift-n">0</b><i><u></u></i></div><div id="pops"></div><div id="floats"></div><div class="tips" id="h-tips"></div>
+  <div id="h-drift"><span>Drift</span><b id="h-drift-n">0</b><i><u></u></i></div><div id="h-job"><small>Hustle job</small><b id="h-job-t">0:00</b><span id="h-job-d"></span><i><u id="h-job-u"></u></i></div><div id="h-hype"><small>Takeover hype</small><b id="h-hype-n">0</b><i><u id="h-hype-u"></u></i><span id="h-hype-d"></span></div><div id="pops"></div><div id="floats"></div><div class="tips" id="h-tips"></div>
 </div>
 <div id="vignette"></div>
 <div id="toasts" aria-live="polite"></div>

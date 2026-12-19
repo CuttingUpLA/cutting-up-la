@@ -19,11 +19,13 @@ import { liveryTexture, stickerTexture } from './textures.js';
 import { Studio, applyDecals, decalsOf } from './decals.js';
 import { STATIONS } from './beats.js';
 import { cloud } from './cloud.js';
+import { Street } from './street.js';
+import { XP, addXp, levelOf, masteryBonus, settleMastery, ensureGarage, veteranXp, dailyState } from './career.js';
 
 const $ = id => document.getElementById(id), R = (a, b) => a + Math.random() * (b - a), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const STEP = 1 / 120;
 const game = { mode: 'loading', score: 0, shown: 0, near: 0, dist: 0, chain: 0, mult: 0, maxMult: 0, comboT: 0, comboMax: 4.5, time: 0, slow: 1, reason: '' };
-const held = new Set(); let r, world, traffic, fx, player, cam, pickups, studio;
+const held = new Set(); let r, world, traffic, fx, player, cam, pickups, studio, street;
 
 // ------------------------------------------------------------------ input
 const pressed = a => held.has(save.settings.keys[a]) || held.has({ accel: 'ArrowUp', brake: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', boost: 'ShiftRight' }[a]);
@@ -53,7 +55,7 @@ class CameraRig {
     const el = $('view'); let on = false, px = 0, py = 0; const target = document; 
     target.addEventListener('pointerdown', e => { if (e.target.closest('button,input,aside,.strip,.solid')) return; if (game.mode === 'garage' && studio.down(e, ui.carId)) return; on = true; px = e.clientX; py = e.clientY; });
     target.addEventListener('pointermove', e => { if (studio.dragging) return studio.move(e); if (!on) return; const k = .002 + save.settings.sensitivity * .009, dx = (e.clientX - px) * k, dy = (e.clientY - py) * k; px = e.clientX; py = e.clientY; this.idle = 0; if (game.mode === 'garage') { this.gx -= dx; this.gy = clamp(this.gy + dy, .03, 1.1); } else { this.ox = clamp(this.ox - dx, -3, 3); this.oy = clamp(this.oy + dy, -.15, .7); } });
-    addEventListener('pointerup', () => { on = false; this.held = false; studio.up(); }); addEventListener('wheel', e => { if (game.mode === 'garage') this.gz = clamp(this.gz + e.deltaY * .004, 4.4, 7.6); }, { passive: true });
+    addEventListener('pointerup', () => { on = false; this.held = false; studio.up(); }); addEventListener('wheel', e => { if (game.mode === 'garage' && (e.target === r.gl.domElement || e.target.id === 'garage')) this.gz = clamp(this.gz + e.deltaY * .004, 4.4, 7.6); }, { passive: true });
   }
   next() { this.kind = (this.kind + 1) % 3; }
   punch(a) { if (save.settings.shake) this.shake = Math.min(1.4, this.shake + a); }
@@ -70,6 +72,9 @@ class CameraRig {
       const d = hood ? bd : bd + L * .12 + sp * .7 + this.kick * .65 - clamp(P.acc * -.03, 0, .5), a = this.ox + (hood ? -P.yaw * .6 : -P.yaw * .28), cx = hood ? P.x : this.x * .93;
       this.pos.set(cx + Math.sin(a) * d, bh + Math.sin(this.oy) * 5 + (hood ? P.heave + P.pitch : 0), Math.cos(a) * d + (hood ? -.9 : 0)); this.look.set(hood ? cx - Math.sin(a) * 20 : lerp(cx, P.x, .5) + P.vx * .12 - Math.sin(this.ox) * 6, ly, -Math.cos(a) * 9 - 4 * (1 - Math.abs(this.ox) / 3)); if (hood) this.look.z = -20 * Math.cos(a);
       fov = bf + sp * 19 + this.kick * 9; roll = -P.steer * .016 * sp - P.roll * .12;
+      this.airK = damp(this.airK || 0, P.air || P.onRamp ? 1 : 0, P.air || P.onRamp ? 2.6 : 3.2, real); // jumps: swing out to the side for a wide shot
+      if (this.airK > .004) { const k = this.airK * this.airK * (3 - 2 * this.airK), y = P.air ? P.air.y : P.rampY || 0, aa = .95 * (this.airSide || 1), dd = 7.4;
+        this.pos.lerp(V3(P.x + Math.sin(aa) * dd, 1.1 + y * .6, Math.cos(aa) * dd - 1.2), k); this.look.lerp(V3(P.x, .65 + y * .95, -1.6), k); fov = lerp(fov, 57, k); roll *= 1 - k; }
       if (this.intro < INTRO) { // start of a run: a crane shot that drifts down from high above and settles in behind the car
         this.intro += real; const q = smooth(0, 1, this.intro / INTRO), e = q * q * (3 - 2 * q), a = 1.25 * (1 - e) + this.ox, h = lerp(13, this.pos.y, e), dd = lerp(15, d, e);
         this.pos.set(lerp(P.x, cx, e) + Math.sin(a) * dd, h, Math.cos(a) * dd); this.look.lerp(V3(P.x, .7, -2), 1 - smooth(.15, 1, this.intro / INTRO)); fov = lerp(40, fov, e); roll *= e;
@@ -83,11 +88,12 @@ class CameraRig {
 }
 
 // ------------------------------------------------------------------ scoring
-function award(text, base, tier, cls) { const pts = Math.round(base * Math.max(1, game.mult)); game.score += pts; ui.pop(text, pts, cls); return pts; }
+function award(text, base, tier, cls) { const pts = Math.round(base * Math.max(1, game.mult)); game.score += pts; if (game.x2T > 0) game.x2Bonus += pts; ui.pop(text, pts, cls); return pts; }
 function nearMiss(c, gap, side) {
   const P = player, mph = P.mph, tier = gap < .38 ? 3 : gap < .78 ? 2 : 1, [name, base] = tier === 3 ? ['INSANE', 350] : tier === 2 ? ['TOO CLOSE', 200] : ['NEAR MISS', 100];
   game.near++; game.chain++; game.comboT = game.comboMax; const m = Math.min(12, 1 + Math.floor(game.chain / 2)), up = m > game.mult; game.mult = m; game.maxMult = Math.max(game.maxMult, m); ui.combo(m, up); if (up && m > 1) { ui.pop('COMBO x' + m, 0, 'c'); audio.comboUp(Math.min(m, 10)); }
-  award(name, base, tier, 't' + tier); if (tier === 3) game.insane++; audio.score(tier, game.chain); P.boost = Math.min(1, P.boost + .07 + tier * .035);
+  award(name, base, tier, 't' + tier); if (tier === 3) game.insane++; game.xp += XP.near[tier];
+  if (c.vip && !c.vipPaid) { c.vipPaid = true; const cash = c.vip === 'armored' ? 3000 : 2000; award(c.vip === 'armored' ? 'ARMORED TRUCK' : 'VIP PASS', 1500, 3, 't3'); getCash(cash, 'VIP'); game.vips++; game.xp += XP.vip; audio.vip(); fx.cash(c.x, 1.2, -(c.s - P.s), 2); } audio.score(tier, game.chain); P.boost = Math.min(1, P.boost + .07 + tier * .035);
   if (mph > 105) award('HIGH SPEED', Math.round((mph - 100) / 5) * 10, 1, 's');
   const last = game.lastPass, now = game.time; if (last && last.side !== side && now - last.t < .28 && now - (game.splitT ?? -9) > 2) { game.splitT = now; award('SPLIT THE GAP', 500, 3, 't3'); } else if (last && last.side !== side && now - last.t < 1.7 && now - (game.weaveT ?? -9) > 2.2) { game.weaveT = now; award('TRAFFIC WEAVING', 350, 2, 't2'); }
   game.lastPass = { side, t: now }; cam.punch(.1 + tier * .13); if (tier === 3) game.bullet = .16; audio.whoosh(side * .8, 18 + P.v - c.v, c.big); if (Math.random() < .16 + tier * .14) audio.horn(side * .7); if (Math.random() < .3) c.brakeT = .5;
@@ -98,6 +104,9 @@ function checkTraffic(dt) {
   const P = player;
   for (const c of traffic.cars) {
     if (c.loose) continue; const dx = c.x - P.x, ds = c.s - P.s, hw = (P.W + c.W) / 2 * .97, hl = (P.L + c.L) / 2 * .97, ax = Math.abs(dx), as = Math.abs(ds), side = Math.sign(dx) || 1;
+    if (c.jumpCd > 0) { c.jumpCd -= dt; if (as < hl + 2) continue; }
+    if (P.air && P.air.y > c.H * .8) { c.pass = null; c.scored = true; continue; } // sailing over it
+    if (c.ramp && ax < hw && as < hl && ds > 0 && !P.air && !P.onRamp && ax < c.W / 2 - .15 && P.v - c.v > 5) { P.onRamp = { c }; cam.airSide = P.x > 0 ? -1 : 1; c.jumpCd = 4; audio.hit(.25); continue; } // start climbing
     if (ax < hw && as < hl) { if (hit(c, dx, ds, hw - ax, hl - as, side)) return; c.pass = null; c.scored = true; continue; }
     // near miss: remember the tightest gap while alongside, pay out once the car is behind us
     if (as < hl) { const gap = ax - hw; if (!c.pass) c.pass = { gap, front: ds > 0 || c.was > 0 }; else c.pass.gap = Math.min(c.pass.gap, gap); c.pass.side = side; }
@@ -107,7 +116,7 @@ function checkTraffic(dt) {
 }
 
 // ------------------------------------------------------------------ collisions
-function hurt(amount, lx, lz, depth) { const P = player; game.cleanT = 0; endDrift(false); P.health = Math.max(0, P.health - amount); P.dent(lx, .62, lz, .95, depth); ui.hurt(clamp(amount / 22, .3, 1)); cam.punch(clamp(amount / 20, .3, 1.1)); dropCombo(true); }
+function hurt(amount, lx, lz, depth) { const P = player; game.cleanT = 0; if (street.job) street.job.clean = false; endDrift(false); P.health = Math.max(0, P.health - amount); P.dent(lx, .62, lz, .95, depth); ui.hurt(clamp(amount / 22, .3, 1)); cam.punch(clamp(amount / 20, .3, 1.1)); dropCombo(true); }
 function hit(c, dx, ds, px, ps, side) {
   const P = player, close = P.v - c.v, glance = px < .42 || px < ps * .34;
   if (!glance && ds > 0 && close > 12.5) { wreck(c, close, side, c.big ? 'You found the back of something large.' : 'Straight into somebody\u2019s trunk.'); return true; }
@@ -120,7 +129,8 @@ function hit(c, dx, ds, px, ps, side) {
   if (P.health <= 0) { wreck(c, Math.max(18, close), side, 'One hit too many.'); return true; } return false;
 }
 function walls(dt) {
-  const P = player, lim = ROAD_HALF - P.W / 2 - .12; if (Math.abs(P.x) < lim) { game.scrapeT = 0; return; }
+  const P = player; if (street.inZone(P.s)) { const cl = ROAD_HALF - 3.3 - P.W / 2; if (Math.abs(P.x) > cl) { P.x = Math.sign(P.x) * cl; P.vx = 0; } } // keep off the crowd
+  const lim = ROAD_HALF - P.W / 2 - .12; if (Math.abs(P.x) < lim) { game.scrapeT = 0; return; }
   const side = Math.sign(P.x), vin = P.vx * side; P.x = side * lim; game.scrapeT = (game.scrapeT || 0) - dt;
   if (vin > 2.6) { audio.hit(clamp(vin / 12, .2, 1)); fx.sparks(P.x + side * P.W / 2, .55, -P.L * .25, 26, -side * 3, 5); P.v *= 1 - clamp(vin * .022, .04, .3); hurt(vin * 1.25, side * P.W / 2, -P.L * .3, .04 + vin * .012); P.wobble = clamp(vin / 9, .3, 1); P.vx = -side * vin * .42; P.yaw = -side * Math.abs(P.yaw) * .35; }
   else { P.vx = Math.min(0, vin) * side; if (P.v > 6) { P.v -= 7 * dt; fx.sparks(P.x + side * P.W / 2, .5, R(-1.8, 1.6), 2, -side * 2, 6); if (game.scrapeT <= 0) { game.scrapeT = .1; audio.scrape(); P.health -= .8; if (game.mult > 1) dropCombo(true); } } }
@@ -128,14 +138,16 @@ function walls(dt) {
 }
 
 function wreck(c, closing, side, why) {
-  const P = player; if (radio.open) radio.pick(radio.sel); if (game.warp > 0) { game.warp = 0; audio.warp(false); } game.mode = 'crash'; if (playlist.el) { const el = playlist.el; el.playbackRate = .85; setTimeout(() => { if (playlist.el === el) el.playbackRate = 1; }, 4500); } game.crashT = 0; game.stage = 0; game.drift.t = 0; ui.drift(0, 0); game.reason = why; game.camA = side > 0 ? -.5 : .5; dropCombo(false); P.health = 0; ui.hud(game, P);
+  const P = player; if (radio.open) radio.pick(radio.sel); if (game.warp > 0) { game.warp = 0; audio.warp(false); } game.mode = 'crash'; game.crashT = 0; game.stage = 0; game.drift.t = 0; ui.drift(0, 0); game.reason = why; game.camA = side > 0 ? -.5 : .5; dropCombo(false); P.health = 0; ui.hud(game, P);
   P.dent(side * .4, .65, -P.L / 2, 1.7, .55); P.startWreck(closing, -side || 1); if (c) traffic.knock(c, c.v + closing * .6, side * R(1, 3.5), clamp(closing / 22, .7, c.big ? .9 : 1.7));
   for (const o of traffic.cars) if (o !== c && !o.loose && o.s > P.s - 60 && o.s < P.s + 40) o.brakeT = 4; fx.sparks(P.x, .7, -P.L / 2, 90, 0, 0); fx.glass(P.x, .9, -P.L / 2, 60, -6); cam.punch(1.4); game.flash = .55; audio.engineOff(.1); audio.crash(); audio.drive({ rpm: 0, redline: 1, load: 0, v: 0, skid: 0, slow: .1 }); ui.wasted(0); ui.wasted(1); $('hud').classList.remove('on');
   save.wrecks++; bank();
 }
 function bank() { // fold the finished run into permanent progress
-  if (game.banked) return; game.banked = true; game.score = Math.round(game.score); game.newBest = game.score > save.best; game.earned = Math.round(game.score * hustle(player.car)); game.hustleBonus = game.earned - game.score; save.points += game.earned; save.earned += game.earned; save.best = Math.max(save.best, game.score); save.distance += game.dist; save.nearMisses += game.near; save.highestCombo = Math.max(save.highestCombo, game.maxMult); save.topSpeed = Math.max(save.topSpeed, Math.round(game.top)); save.timeDriven += game.time; save.driftTotal += game.driftPts; save.insaneTotal += game.insane;
-  game.perFinished = settlePeriodic(game); game.finished = settleMissions(game); for (const h of checkMilestones(null)) game.msHits.push(h); store();
+  if (game.banked) return; game.banked = true; game.score = Math.round(game.score); game.newBest = game.score > save.best; const mb = masteryBonus(player.car.id); game.x2Bonus = Math.round(game.x2Bonus); game.earned = Math.round((game.score + game.x2Bonus) * (hustle(player.car) + mb)); game.hustleBonus = game.earned - game.score - game.x2Bonus; game.earned += Math.round(game.cash); save.cashTotal += Math.round(game.cash); save.jumps += game.jumps; save.bestJump = Math.max(save.bestJump, game.bestAir); save.bags += game.bags; save.jobs += game.jobs; save.vips += game.vips; save.donuts += game.donuts; save.takeovers += game.takeovers; save.points += game.earned; save.earned += game.earned; save.best = Math.max(save.best, game.score); save.distance += game.dist; save.nearMisses += game.near; save.highestCombo = Math.max(save.highestCombo, game.maxMult); save.topSpeed = Math.max(save.topSpeed, Math.round(game.top)); save.timeDriven += game.time; save.driftTotal += game.driftPts; save.insaneTotal += game.insane;
+  game.perFinished = settlePeriodic(game); game.finished = settleMissions(game); for (const h of checkMilestones(null)) game.msHits.push(h);
+  game.xpDrive = Math.round(game.xp + game.dist / 1609.34 * XP.mile + game.driftPts * XP.drift); game.xp += game.dist / 1609.34 * XP.mile + game.driftPts * XP.drift + game.finished.length * XP.mission + game.perFinished.reduce((a, f) => a + (f.kind === 'd' ? XP.daily : XP.weekly), 0) + game.msHits.length * XP.milestone; game.xp = Math.round(game.xp);
+  game.lvl0 = levelOf(); game.levelUps = addXp(game.xp, player.car.id, game.xpDrive); game.lvl1 = levelOf(); game.mastery = settleMastery(player.car.id); store();
 }
 function showResults() { if (game.mode !== 'crash') return; game.mode = 'results'; ui.wasted(3); ui.results(game, game.newBest && game.score > 0); }
 
@@ -143,9 +155,9 @@ function showResults() { if (game.mode !== 'crash') return; game.mode = 'results
 function showCar(id, look) { const c = carById(id); player.load(c, look || lookOf(c), effPhys(c)); player.reset(); applyDecals(player.model, decalsOf(c.id)); }
 function milestoneToasts(hits) { for (const h of hits) { ui.toast('Milestone reached', `${h.m.name} ${ROMAN[h.tier]}`, h.pay, 'collect in Missions'); audio.score(2, 6); } ui.badge(); }
 function startRun() {
-  showCar(save.selected); world.mode(false); world.behind = 90; world.reset(World.starts[Math.floor(Math.random() * World.starts.length)]); fx.burning = false; fx.reset(); pickups.reset(); player.x = LANE_START; player.v = 24; player.gear = 1; traffic.reset(0);
-  Object.assign(game, { mode: 'play', score: 0, shown: 0, near: 0, dist: 0, chain: 0, mult: 0, maxMult: 0, comboT: 0, time: 0, slow: 1, banked: false, top: 0, area: '', lastPass: null, splitT: -9, weaveT: -9, bullet: 0, flash: 0, stage: 0, crashT: 0, death: 0, warp: 0, warpCd: 0, hopScore: -9, driftPts: 0, insane: 0, boostT: 0, cleanT: 0, cleanBest: 0, drift: { t: 0, pts: 0, idle: 0 }, chk: 0, level: 1, missDone: new Set(), perDone: new Set(), perFinished: [], msHits: [], msGuap: 0, missionGuap: 0, finished: [] }); save.games++; fillMissions(); rollPeriodic(); store(); setTimeout(() => milestoneToasts(checkMilestones(game)), 900);
-  ui.wasted(0); ui.hudReset(player.car.name); ui.show('play'); ui.combo(0); held.clear(); cam.snap = true; cam.intro = 0; cam.ox = cam.oy = 0; audio.start(); audio.engine(player.car); ui.tips(true); clearTimeout(game.tipT); game.tipT = setTimeout(() => ui.tips(false), save.games < 4 ? 8000 : 3500); acc = 0;
+  showCar(save.selected); world.mode(false); world.behind = 90; world.reset(World.starts[Math.floor(Math.random() * World.starts.length)]); fx.burning = false; fx.reset(); pickups.reset(); street.reset(); player.x = LANE_START; player.v = 24; player.gear = 1; traffic.reset(0);
+  Object.assign(game, { mode: 'play', score: 0, shown: 0, near: 0, dist: 0, chain: 0, mult: 0, maxMult: 0, comboT: 0, time: 0, slow: 1, banked: false, top: 0, area: '', lastPass: null, splitT: -9, weaveT: -9, bullet: 0, flash: 0, stage: 0, crashT: 0, death: 0, warp: 0, warpCd: 0, hopScore: -9, driftPts: 0, insane: 0, boostT: 0, cleanT: 0, cleanBest: 0, drift: { t: 0, pts: 0, idle: 0 }, chk: 0, level: 1, missDone: new Set(), perDone: new Set(), perFinished: [], msHits: [], msGuap: 0, missionGuap: 0, finished: [], xp: 0, x2T: 0, x2Bonus: 0, cash: 0, cashN: 0, bags: 0, jumps: 0, bestAir: 0, donuts: 0, jobs: 0, vips: 0, takeovers: 0, levelUps: [], mastery: [], liveL: levelOf().L }); save.games++; fillMissions(); rollPeriodic(); store(); setTimeout(() => milestoneToasts(checkMilestones(game)), 900);
+  ui.wasted(0); ui.hudReset(player.car.name); ui.show('play'); ui.combo(0); held.clear(); cam.snap = true; cam.intro = 0; cam.ox = cam.oy = 0; audio.start(); audio.engine(player.car, player.look?.exhaust); ui.tips(true); clearTimeout(game.tipT); game.tipT = setTimeout(() => ui.tips(false), save.games < 4 ? 8000 : 3500); acc = 0;
 }
 const LANE_START = 0;
 function toMenu() { bank0(); pickups?.reset(); game.mode = 'menu'; world.mode(false); world.behind = 420; showCar(save.selected); world.reset(World.starts[Math.floor(Math.random() * World.starts.length)]); player.v = 19; player.x = 0; traffic.reset(0, false); fx.burning = false; fx.reset(); audio.quiet(); ui.wasted(0); ui.show('menu'); cam.snap = true; acc = 0; }
@@ -162,16 +174,17 @@ function go(where) {
 
 // ------------------------------------------------------------------ main loop
 let last = 0, acc = 0;
-function frame(now) { requestAnimationFrame(frame); const real = Math.min(.1, (now - last) / 1000 || .016); last = now; tick(real); }
+function frame(now) { requestAnimationFrame(frame); const real = Math.min(.1, (now - last) / 1000 || .016); last = now; if (r.sized && (r.sized[0] !== innerWidth || r.sized[1] !== innerHeight)) { r.resize(); fx.resize(innerHeight * r.gl.getPixelRatio(), cam.c.fov); } tick(real); } // catch size changes the resize event missed (common on first load)
 function tick(real, draw = true) {
   const P = player; let ds = 0, dt = real, speedFx = 0, death = 0; if (game.mode !== 'loading' && !document.hidden) r.adapt(real);
   if (game.mode === 'play') {
-    game.bullet = Math.max(0, (game.bullet || 0) - real); abilityTick(real); game.slow = damp(game.slow, radio.open ? .35 : game.warp > 0 ? .34 : game.bullet > 0 ? .45 : 1, game.warp > 0 ? 6 : 16, real); dt = Math.min(real, .05) * game.slow; const s0 = P.s, inp = readInput(); acc += dt; let ended = false;
-    while (acc >= STEP && !ended) { acc -= STEP; P.step(STEP, inp); walls(STEP); if (game.mode === 'play') { traffic.update(STEP, P.s, P, game.dist, game.time); checkTraffic(STEP); } ended = game.mode !== 'play'; }
-    ds = P.s - s0; game.time += dt; game.dist += ds; game.score += ds * .12 * clamp(P.v / 30, 0, 2.4); game.top = Math.max(game.top, P.mph); game.shown = damp(game.shown, game.score, 12, real); if (game.score - game.shown < 1) game.shown = game.score;
+    game.bullet = Math.max(0, (game.bullet || 0) - real); abilityTick(real); game.slow = damp(game.slow, radio.open ? .35 : game.warp > 0 ? .34 : P.air || P.onRamp ? .5 : game.bullet > 0 ? .45 : 1, game.warp > 0 ? 6 : P.air || P.onRamp || game.slow < .6 ? 4.5 : 16, real); dt = Math.min(real, .05) * game.slow; const s0 = P.s, inp = readInput(); acc += dt; let ended = false;
+    while (acc >= STEP && !ended) { acc -= STEP; P.step(STEP, inp); rampTick(); walls(STEP); if (game.mode === 'play') { traffic.update(STEP, P.s, P, game.dist, game.time); checkTraffic(STEP); } ended = game.mode !== 'play'; }
+    ds = P.s - s0; game.time += dt; game.dist += ds; { const inc = ds * .12 * clamp(P.v / 30, 0, 2.4); game.score += inc; if (game.x2T > 0) { game.x2Bonus += inc; game.x2T -= dt; } } game.top = Math.max(game.top, P.mph); game.shown = damp(game.shown, game.score, 12, real); if (game.score - game.shown < 1) game.shown = game.score;
     const got = pickups.update(dt, P.s, P, traffic, P.health); if (got) { const before = P.health; P.health = Math.min(100, P.health + HEAL * got); if (P.health >= 100 && before < 100) P.repair(); fx.slurp(P.x, 1.2, -P.L * .2); audio.slurp(); const gain = Math.round(P.health - before); if (gain > 0) { ui.pop(P.health >= 100 ? 'FULLY PATCHED' : 'SLUSHIE', 0, 'slush'); ui.pop(`+${gain} BODY`, 0, 's'); } else award('BRAIN FREEZE', 150, 1, 'slush'); }
+    if (game.mode === 'play') { street.update(dt, P, game, traffic, fx, streetCb); landing(); ui.street(street, game); }
     game.cleanT += dt; game.cleanBest = Math.max(game.cleanBest, game.cleanT); if (P.boosting) game.boostT += dt; if (game.mode === 'play') { drift(dt); progressChecks(dt); ui.hudExtra(game, P, traffic, world, pickups); }
-    if (game.mult > 0 && (game.comboT -= dt) <= 0) dropCombo(true); audio.heat = clamp(game.mult / 6); drivingFx(dt); if (game.mode === 'play') { ui.hud(game, P); audio.drive({ rpm: P.rpm, redline: P.car.redline, load: P.thr, v: P.v, skid: P.skid, boost: P.boosting, slow: game.warp > 0 ? game.slow : 1 }); }
+    if (game.mult > 0 && (game.comboT -= dt) <= 0) dropCombo(true); audio.heat = clamp(game.mult / 6); drivingFx(dt); if (game.mode === 'play') { ui.hud(game, P); audio.drive({ rpm: P.rpm, redline: P.car.redline, load: P.thr, v: P.v, skid: P.skid, boost: P.boosting, slow: game.warp > 0 ? game.slow : 1, cine: !!(P.air || P.onRamp) }); }
     const d = DISTRICTS[world.districtAt(P.s)].name; if (d !== game.area) { game.area = d; ui.area(d); } speedFx = smooth(38, 78, P.v) * .75 + (P.boosting ? .45 : 0);
   } else if (game.mode === 'crash' || game.mode === 'results') {
     game.crashT += real; const T = game.crashT, want = game.mode === 'results' ? .6 : T < .1 ? .5 : T < .85 ? .13 : T < 1.25 ? .45 : T < 3 ? .14 : .5; game.slow = damp(game.slow, want, 9, real); dt = Math.min(real, .05) * game.slow; const s0 = P.s; if (T < 25) P.stepWreck(dt); traffic.update(dt, P.s, { ...P, v: P.v, s: P.s, x: P.x, L: P.L, W: P.W }, game.dist); ds = P.s - s0;
@@ -180,6 +193,7 @@ function tick(real, draw = true) {
   } else if (game.mode === 'menu') { ds = P.v * real; P.s += ds; P.spin += ds / P.car.shape.wr; P.x = 0; P.rpm = 1500; P.heave = Math.sin(P.s * .5) * .004; P.roll = Math.sin(P.s * .05) * .004; traffic.update(real, P.s, null, 0); }
   else if (game.mode === 'pause') dt = 0;
   if (game.mode !== 'pause') { game.flash = damp(game.flash || 0, 0, 7, real); world.update(game.mode === 'garage' ? 0 : P.s, ds, dt); P.pose(dt, game.mode === 'garage'); fx.update(dt, ds, P.s, real); r.scene.environmentRotation.x = game.mode === 'garage' ? .3 : -(P.s * Math.PI / 4 / 20) % (Math.PI * 2); r.scene.environmentIntensity = game.mode === 'garage' ? 1.1 : game.mode === 'menu' ? 1 : .68; cam.update(dt, real); }
+  { const want = game.mode === 'crash' ? clamp(.5 + (game.slow - .13) * 1.35, .5, 1) : 1; game.mRate = damp(game.mRate ?? 1, want, 5, real); audio.musicRate(game.mRate); }
   if (draw) r.render(real, { speed: speedFx, death, flash: game.flash || 0, warp: game.mode === 'play' ? clamp(game.warp || 0, 0, 1) : 0, menu: radio.open ? 1 : 0 });
 }
 // ---- special moves
@@ -218,8 +232,34 @@ function endDrift(ok) {
   if (t > 1.5) { game.chain++; game.comboT = game.comboMax; const m = Math.min(12, 1 + Math.floor(game.chain / 2)), up = m > game.mult; game.mult = m; game.maxMult = Math.max(game.maxMult, m); ui.combo(m, up); }
   game.driftPts += base; award(t > 3 ? 'MEGA DRIFT' : 'DRIFT', base, 2, t > 3 ? 't3' : 't2'); audio.score(t > 3 ? 3 : 2, game.chain);
 }
+function getCash(n, label) { if (game.x2T > 0) { n *= 2; label = label ? label + ' 2X' : '2X'; } game.cash += n; ui.cash(game.cash, n, label); }
+const streetCb = {
+  cash(n) { getCash(n); game.xp += XP.cash; audio.cash(game.cashN); },
+  x2() { game.x2T = Math.min(40, Math.max(0, game.x2T) + 20); audio.levelUp(); ui.pop('2X GUAP', 0, 't3'); cam.punch(.2); game.xp += XP.cash * 10; },
+  bag(n) { getCash(n, 'CASH BAG'); game.bags++; game.xp += XP.bag; audio.bag(); ui.pop('CASH BAG', 0, 't3'); cam.punch(.25); },
+  jobStart(J) { audio.job(true); ui.pop('HUSTLE JOB', 0, 'c'); ui.toast('Hustle job', `Deliver the package ${(J.dist / 1609.34).toFixed(1)} miles ahead`, 0, `${Math.round(J.time)} seconds, don't get hit`); },
+  jobDone(ok, pay, J) { if (ok) { getCash(pay, 'DELIVERED'); game.jobs++; game.xp += XP.job; audio.job(true); audio.cashed(); ui.pop(J.clean ? 'CLEAN DELIVERY' : 'DELIVERED', 0, 't3'); } else { audio.job(false); ui.pop('JOB FAILED', 0, 'bad'); } },
+  takeoverAhead() { ui.pop('TAKEOVER AHEAD', 0, 'c'); audio.crowd(.4); },
+  takeoverIn() { audio.crowd(1); ui.pop('DO DONUTS', 0, 's'); },
+  donut(n) { game.donuts++; award(n > 1 ? `DONUT x${n}` : 'DONUT', 600, 2, 't2'); game.xp += XP.donut; audio.crowd(.7); },
+  takeoverEnd(pay, Z) { if (Z.hype < 3 && !Z.donuts) return; game.takeovers++; getCash(pay, 'TAKEOVER'); game.xp += XP.takeover; audio.crowd(1.2); ui.pop(Z.hype > 70 ? 'CROWD WENT CRAZY' : 'TAKEOVER', 0, 't3'); },
+  vipAhead(c) { ui.pop(c.vip === 'armored' ? 'ARMORED TRUCK AHEAD' : 'VIP AHEAD', 0, 'c'); audio.vip(); },
+};
+/** Climbing a ramp truck: the car rides up the ramp surface nose-first, then takes off from the top. */
+function rampTick() {
+  const P = player, Rm = P.onRamp; if (!Rm) return; const c = Rm.c, rl = c.ramp.len, rh = c.ramp.h, u = P.s - (c.s - c.L / 2) + P.L * .1;
+  if (!c.g.visible || c.loose || Math.abs(P.x - c.x) > c.W / 2 + .15 || P.v - c.v < 1.5) { const y = P.rampY; P.onRamp = null; P.rampY = 0; if (y > .15) P.launch(0, y, P.rampPitch); P.rampPitch = 0; return; } // slid off the side or stalled
+  if (u >= rl) { const vy = clamp(4 + (P.v - c.v) * .32, 6, 12.5); P.onRamp = null; P.launch(vy, rh + .05, P.rampPitch); P.rampY = P.rampPitch = 0; cam.airSide = P.x > 0 ? -1 : 1; audio.launch(); cam.punch(.35); ui.pop('LAUNCH', 0, 'c'); return; }
+  P.rampY = clamp(u / rl, 0, 1) * rh; P.rampPitch = -Math.atan2(rh, rl) * clamp((u + P.L * .55) / (P.L * .9), 0, 1); P.vx *= .9; // nose lifts as the front wheels climb
+}
+function landing() {
+  const P = player, L = P.landed; if (!L) return; P.landed = null; game.jumps++; game.bestAir = Math.max(game.bestAir, L.t); game.xp += XP.jump;
+  award(L.t > 1.6 ? 'HUGE AIR' : 'BIG AIR', Math.round(L.t * 900 + L.top * 250), 3, 't3'); if (L.clean) { award('CLEAN LANDING', 500, 2, 't2'); game.xp += XP.landing; } else { P.wobble = .9; ui.pop('SKETCHY LANDING', 0, 'bad'); }
+  audio.land(clamp(L.hard / 10, .3, 1)); cam.punch(clamp(L.hard / 14, .2, .8)); fx.sparks(P.x, .2, 0, 18, 0, -3);
+}
 function progressChecks(dt) {
   if ((game.chk += dt) < .25) return; game.chk = 0;
+  const live = levelOf(save.xp + game.xp + game.dist / 1609.34 * XP.mile).L; if (live > game.liveL) { game.liveL = live; ui.toast('Level up', `Level ${live}`, 0, 'rewards after the run'); audio.levelUp(); }
   for (const m of save.missions.active) if (!game.missDone.has(m) && missionVal(m, game) >= m.goal) { game.missDone.add(m); ui.toast('Mission complete', missionText(m), m.reward, 'collect after the run'); audio.score(3, 8); }
   for (const [kind, m] of perList()) if (!m.done && !game.perDone.has(m) && perVal(m, game) >= m.goal) { game.perDone.add(m); ui.toast(kind === 'd' ? 'Daily complete' : 'Weekly complete', perText(m), m.reward, 'collect after the run'); audio.score(3, 8); }
   const hits = checkMilestones(game); for (const h of hits) game.msHits.push(h); milestoneToasts(hits);
@@ -229,6 +269,10 @@ function drivingFx(dt) {
   const P = player, m = P.model.info, abs = P.s;
   for (const [i, a, sd] of [[0, m.axF, -1], [1, m.axF, 1], [2, m.axR, -1], [3, m.axR, 1]]) { const rear = i > 1, on = P.skid > .28 && (rear || P.brk > .7); if (on) { const x = P.x + sd * m.track + Math.sin(P.yaw) * a, S = abs + a; fx.mark(i, x, S, .11, clamp(P.skid * .8)); if (Math.random() < P.skid * dt * 55) fx.tyre(x, -a, P.skid, 6); } else fx.lift(i); }
   if (P.v > 22 && Math.random() < dt * P.v * .35) fx.smoke.emit(P.x + R(-.8, .8), .12, P.L / 2 + .1, R(-.6, .6), R(.3, 1.1), R(2, 6), R(.25, .5), .25, 1.3, [.3, .25, .2], .055); // road spray
+  if (street?.zone?.in && !street.zone.done && (P.skid > .35 || Math.abs(P.spinV) > 1)) { // takeover smoke show: thick clouds off the rear tyres
+    const ph = -(P.yaw + P.spinA), cs = Math.cos(ph), sn = Math.sin(ph), pv = P.pivot || { x: 0, z: 0 }, k = clamp(Math.abs(P.spinV) / 4 + P.skid * .6, 0, 1.4);
+    for (const sd of [-1, 1]) { const lx = sd * m.track, lz = -m.axR, x = P.x + pv.x + lx * cs + lz * sn, z = pv.z - lx * sn + lz * cs; for (let n = 0; n < 3; n++) if (Math.random() < dt * 70 * k) fx.smoke.emit(x + R(-.3, .3), .25, z + R(-.3, .3), R(-1.2, 1.2) + P.spinV * sd * .3, R(.5, 1.6), R(-1, 1.5), R(1.6, 2.8), .8, R(4, 6.5), [.82, .8, .78], .2, { drag: .7 }); }
+  }
   if (P.health < 55 && Math.random() < dt * 26) fx.engineSmoke(P.x, 1, -P.L * .36, 1 - P.health / 55); P.flamed = Math.max(0, (P.flamed || 0) - dt); const tr = P.look?.trail || 'stock'; if (P.boosting && tr === 'streaks') for (const s of [1, -1]) if (Math.random() < dt * 100) fx.streak(P.x + s * P.W * .38, .78, P.L / 2); if (P.boosting || P.flamed > 0) for (const [x] of P.car.shape.exhaust || []) for (const s of [1, -1]) if (Math.random() < dt * 60) { if (P.boosting) fx.trail(tr, P.x + s * x, .28, P.L / 2 + .12, game.time); else fx.flame(P.x + s * x, .28, P.L / 2 + .12); }
 }
 
@@ -245,19 +289,21 @@ async function boot() {
   fillMissions(); await playlist.load(); playlist.shuffle = save.settings.shuffle; audio.onTrack = (n, by) => { if (audio.station !== 'tapes' && audio.station !== 'off') ui.radioCard(audio.station, n, by); };
   audio.onStation = S => { save.settings.station = S.id; store(); if (S.id === 'tapes') { if (!playlist.tracks.length) ui.radioCard('tapes', 'No tapes yet. Add songs in Settings.'); else playlist.setOn(true); } else playlist.setOn(false); if (S.id === 'off') ui.radioCard('off', ''); ui.beatList?.(); };
   audio.onStart = () => { audio.setStation(save.settings.station || (playlist.tracks.length ? 'tapes' : 'wc'), true); };
-  ui.init(); try { await Promise.race([Promise.all(['40px Anton', '600 40px "Barlow Condensed"', '40px "Sedgwick Ave Display"', '40px Monoton', '40px UnifrakturMaguntia', '40px "Permanent Marker"'].map(f => document.fonts.load(f))), new Promise(q => setTimeout(q, 3500))]); } catch { /* fall back to system fonts */ }
-  r = new Renderer($('view')); r.setQuality(save.settings.quality); r.scene.environment = nightEnvironment(r.gl);
+  ui.init(); try { await Promise.race([Promise.all(['40px Anton', '600 40px "Barlow Condensed"', '40px "Sedgwick Ave Display"', '40px Monoton', '40px UnifrakturMaguntia', '40px "Permanent Marker"'].map(f => document.fonts.load(f))), new Promise(q => setTimeout(q, 8000))]); } catch { /* fall back to system fonts */ }
+  r = new Renderer($('view')); r.gl.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); $('loadtext').textContent = 'Graphics reset, reloading...'; $('loading').classList.add('on'); setTimeout(() => location.reload(), 600); }); r.setQuality(save.settings.quality); r.scene.environment = nightEnvironment(r.gl);
   world = new World(r); let i = 0; for (const t of world.build()) await next(t, i++ / 30); const mats = makeCarMaterials(plateTexture(), { livery: liveryTexture(), sticker: stickerTexture() });
-  fx = new Effects(r); traffic = new Traffic(r, mats, world.mats); for (const t of traffic.build()) await next(t, i++ / 30); player = new Player(r, mats, fx); pickups = new Pickups(r); studio = new Studio(r, () => player.model); ui.studioCtl = studio; cam = new CameraRig(r.camera);
+  fx = new Effects(r); traffic = new Traffic(r, mats, world.mats); for (const t of traffic.build()) await next(t, i++ / 30); player = new Player(r, mats, fx); pickups = new Pickups(r); street = new Street(r); ui.streetMarks = P => street.marks(P); studio = new Studio(r, () => player.model); ui.studioCtl = studio; cam = new CameraRig(r.camera);
   await next('Polishing ten cars', .94); ui.thumbs = thumbnails(mats); ui.atlas = { livery: mats.livery.map.image.toDataURL(), sticker: mats.sticker.map.image.toDataURL() }; for (const c of CARS) ui.perf[c.id] = zeroToSixty(c);
-  ui.on = { go, car: (id, look) => showCar(id, look), zts: (c, p) => zeroToSixty(c, p), milestones: () => milestoneToasts(checkMilestones(null)), setting(k, v) { if (k === 'quality') { r.setQuality(v); cam.c = r.camera; } else if (k === 'shuffle') playlist.shuffle = v; else if (['master', 'music', 'sfx', 'musicOn'].includes(k)) { audio.set(k, v); if (k === 'musicOn') { playlist.setOn(v && audio.station === 'tapes'); audio.setMusicOn(v); } } }, rev: c => { audio.engine(c); const t0 = performance.now(), f = () => { const t = (performance.now() - t0) / 1000; if (t > 1.5 || game.mode !== 'garage') return audio.quiet(); const q = t < .55 ? smooth(0, .5, t) : 1 - smooth(.55, 1.4, t); audio.drive({ rpm: c.engine.idle + (c.redline * .92 - c.engine.idle) * q, redline: c.redline, load: q, v: 0, skid: 0 }); requestAnimationFrame(f); }; f(); }, bought: c => ui.on.rev(c) };
+  ui.on = { go, car: (id, look) => showCar(id, look), zts: (c, p) => zeroToSixty(c, p), milestones: () => milestoneToasts(checkMilestones(null)), setting(k, v) { if (k === 'quality') { r.setQuality(v); cam.c = r.camera; } else if (k === 'shuffle') playlist.shuffle = v; else if (['master', 'music', 'sfx', 'musicOn'].includes(k)) { audio.set(k, v); if (k === 'musicOn') { playlist.setOn(v && audio.station === 'tapes'); audio.setMusicOn(v); } } }, rev: (c, ex) => { audio.engine(c, ex || lookOf(c).exhaust); const t0 = performance.now(), f = () => { const t = (performance.now() - t0) / 1000; if (t > 1.5 || game.mode !== 'garage') return audio.quiet(); const q = t < .55 ? smooth(0, .5, t) : 1 - smooth(.55, 1.4, t); audio.drive({ rpm: c.engine.idle + (c.redline * .92 - c.engine.idle) * q, redline: c.redline, load: q, v: 0, skid: 0 }); requestAnimationFrame(f); }; f(); }, bought: c => ui.on.rev(c) };
   Object.assign(audio.cfg, { master: save.settings.master, music: save.settings.music, musicOn: save.settings.musicOn, sfx: save.settings.sfx }); addEventListener('resize', () => { r.resize(); fx.resize(innerHeight * r.gl.getPixelRatio(), cam.c.fov); cam.c.fov += .02; }); addEventListener('pointerdown', () => audio.start(), { once: true }); addEventListener('keydown', () => audio.start(), { once: true });
   // warm up shaders for both scenes so the first run doesn't hitch
   await next('Compiling the night', .98); world.mode(true); showCar(save.selected); world.reset(0); traffic.reset(0); world.mode(false); world.update(0, 0, 0); fx.sparks(0, 1, 0, 3); fx.tyre(0, 0, 1, 1); fx.update(.01, 0, 0); for (const c of world.live.values()) c.g.visible = true; r.gl.compile(r.scene, r.camera);
-  toMenu(); ui.badge(); $('loading').classList.remove('on');
+  ensureGarage(); const vet = veteranXp(); toMenu(); ui.badge(); $('loading').classList.remove('on'); ui.menuExtras(); if (vet.length) ui.toast('Welcome back', `Your driving so far earned you level ${levelOf().L}`, 0, 'collect the rewards in Missions'); setTimeout(() => ui.dailyPopup?.(), 700);
   // optional Google sign-in; saves are only swapped while sitting in the menus
+  audio.tapeEl = () => playlist.el;
   cloud.onChange = () => ui.acct(); cloud.canSwap = () => game.mode === 'menu';
   cloud.onLoad = () => { if (game.mode === 'menu') { showCar(save.selected); ui.show(ui.screen || 'menu', false); } ui.bank(); ui.badge(); }; ui.acct(); if (!window.__noCloud) cloud.init(); last = performance.now(); if (!window.__manual) requestAnimationFrame(frame);
-  window.CUT = { studio, pickups, game, player, traffic, world, fx, r, cam, go, tick, held, save, ui, audio, wreck };
+  window.CUT = { street, studio, pickups, game, player, traffic, world, fx, r, cam, go, tick, held, save, ui, audio, wreck };
 }
-boot().catch(e => { $('loadtext').textContent = 'The game could not start: ' + e.message + '. It needs a browser with WebGL 2 turned on.'; console.error(e); });
+boot().then(() => { try { sessionStorage.removeItem('cu-retry'); } catch { /* storage blocked */ } }).catch(e => { console.error(e); let tried = true; try { tried = !!sessionStorage.getItem('cu-retry'); if (!tried) sessionStorage.setItem('cu-retry', '1'); } catch { /* storage blocked */ }
+  if (!tried && !window.__manual) { $('loadtext').textContent = 'Hit a snag loading. Trying again...'; setTimeout(() => location.reload(), 900); } else $('loadtext').textContent = 'The game could not start: ' + e.message + '. Try refreshing. It needs a browser with WebGL 2 turned on.'; });

@@ -35,22 +35,33 @@ export function buyUpgrade(car, k) {
 
 // ------------------------------------------------------------------ style parts
 const P = (id, name, color, finish) => ({ id, name, color, finish, price: 25000 });
+/** Exhaust swaps change the engine note; mod() adjusts the synth, pops scales backfires and flames. */
+export const EXHAUSTS = [
+  { id: 'stock', name: 'Stock', price: 0, pops: 1, mod: () => ({}) },
+  { id: 'straight', name: 'Straight pipe', price: 35000, pops: 1.6, mod: e => ({ tone: e.tone * 1.6, gain: e.gain * 1.25, uneven: e.uneven + .12 }) },
+  { id: 'muscle', name: 'Muscle rumble', price: 60000, pops: 1.3, mod: e => ({ f1: e.f1 * .82, uneven: Math.min(.8, e.uneven + .25), gain: e.gain * 1.2, dec: e.dec * .8 }) },
+  { id: 'turbo', name: 'Turbo flutter', price: 90000, pops: .8, flutter: true, mod: e => ({ turbo: (e.turbo || 0) + 1.3 }) },
+  { id: 'rotary', name: 'Rotary brap', price: 120000, pops: 2, mod: e => ({ uneven: 0, f2: e.f2 * 1.45, tone: e.tone * 1.8, dec: e.dec * 1.3 }) },
+  { id: 'crackle', name: 'Pop and bang tune', price: 150000, pops: 3.5, mod: e => ({ tone: e.tone * 1.3, gain: e.gain * 1.1 }) },
+];
+let masteryLv = () => 0; export const setMasteryFn = f => { masteryLv = f; };
 export const STYLE = {
-  paint: { name: 'Paint', opts: [P('candy-red', 'Candy red', 0x8c0610, 'candy'), P('sodium', 'Sodium orange', 0xd0541a, 'candy'), P('electric', 'Electric blue', 0x0c46c8, 'candy'), P('purple', 'Midnight purple', 0x2a0d3e, 'pearl'), P('pearl', 'Pearl white', 0xe8e5de, 'pearl'), P('matte', 'Matte black', 0x0e0e10, 'matte'), P('olive', 'Satin olive', 0x48503a, 'matte'), P('freeway', 'Freeway grey', 0x76797b, 'matte'), P('chrome', 'Chrome', 0xc8ccd2, 'chrome'), P('gold', 'Gold chrome', 0xb4842a, 'chrome')] },
+  paint: { name: 'Paint', opts: [P('candy-red', 'Candy red', 0x8c0610, 'candy'), P('sodium', 'Sodium orange', 0xd0541a, 'candy'), P('electric', 'Electric blue', 0x0c46c8, 'candy'), P('purple', 'Midnight purple', 0x2a0d3e, 'pearl'), P('pearl', 'Pearl white', 0xe8e5de, 'pearl'), P('matte', 'Matte black', 0x0e0e10, 'matte'), P('olive', 'Satin olive', 0x48503a, 'matte'), P('freeway', 'Freeway grey', 0x76797b, 'matte'), P('chrome', 'Chrome', 0xc8ccd2, 'chrome'), P('gold', 'Gold chrome', 0xb4842a, 'chrome'), { ...P('mgold', 'Mastery gold', 0xd9a63a, 'candy'), price: 0, mastery: 3 }] },
   rim: { name: 'Wheels', opts: [{ id: 'stock', name: 'Stock', price: 0 }, { id: 'black', name: 'Gloss black', color: 0x141416, price: 150000 }, { id: 'chrome', name: 'Chrome', color: 0xeceef0, price: 15000 }, { id: 'gold', name: 'Gold', color: 0xb8913a, price: 15000 }, { id: 'bronze', name: 'Bronze', color: 0x7a5130, price: 15000 }, { id: 'white', name: 'White', color: 0xdedcd6, price: 15000 }] },
   glow: { name: 'Underglow', kit: 40000, opts: [{ id: 'off', name: 'Off', price: 0 }, { id: 'orange', name: 'Orange', color: 0xff7a1c }, { id: 'red', name: 'Red', color: 0xff1c24 }, { id: 'blue', name: 'Blue', color: 0x2f9cff }, { id: 'green', name: 'Green', color: 0x2fff86 }, { id: 'purple', name: 'Purple', color: 0xa64dff }, { id: 'white', name: 'White', color: 0xe8f0ff }] },
   drop: { name: 'Stance', opts: [{ id: 'stock', name: 'Stock', drop: 0, price: 0 }, { id: 'low', name: 'Lowered', drop: .035, price: 20000 }, { id: 'slammed', name: 'Slammed', drop: .065, price: 40000 }] },
+  exhaust: { name: 'Exhaust', opts: EXHAUSTS },
   camber: { name: 'Camber', opts: [{ id: 'stock', name: 'Stock', deg: 0, price: 0 }, { id: 'mild', name: 'Mild', deg: 3, price: 15000 }, { id: 'aggressive', name: 'Aggressive', deg: 7, price: 30000 }, { id: 'extreme', name: 'Extreme', deg: 12, price: 50000 }] },
   livery: { name: 'Livery', global: 1, opts: [{ id: 'none', name: 'None', price: 0 }, ...LIVERIES] },
   sticker: { name: 'Sticker', global: 1, opts: [{ id: 'none', name: 'None', price: 0 }, ...STICKERS] },
   trail: { name: 'Boost trail', global: 1, opts: [{ id: 'stock', name: 'Blue flame', price: 0 }, ...TRAILS] },
 };
 /** Shop price of a global cosmetic; 0 means crate only. */
-export const shopPrice = o => (o.rarity ? RARITY[o.rarity].price : 0);
+export const shopPrice = o => (o.rarity && !o.src ? RARITY[o.rarity].price : 0);
 const st = id => (save.style[id] ??= { own: [] });
-export const optPrice = (slot, o) => slot === 'glow' ? (o.id === 'off' ? 0 : STYLE.glow.kit) : STYLE[slot]?.global ? (o.rarity ? shopPrice(o) : 0) : o.price ?? 0;
+export const optPrice = (slot, o) => o?.mastery ? 0 : slot === 'glow' ? (o.id === 'off' ? 0 : STYLE.glow.kit) : STYLE[slot]?.global ? (o.rarity ? shopPrice(o) : 0) : o.price ?? 0;
 export const crateOnly = (slot, o) => !!(STYLE[slot]?.global && o.rarity && !shopPrice(o));
-export function owns(id, slot, o) { if (slot === 'paint' && typeof o === 'number') return true; if (STYLE[slot]?.global) return !o.rarity || save.items.includes(o.id); const s = st(id); return optPrice(slot, o) === 0 || s.own.includes(slot === 'glow' ? 'glow' : slot + ':' + o.id); }
+export function owns(id, slot, o) { if (slot === 'paint' && typeof o === 'number') return true; if (o?.mastery) return masteryLv(id) >= o.mastery; if (STYLE[slot]?.global) return !o.rarity || save.items.includes(o.id); const s = st(id); return optPrice(slot, o) === 0 || s.own.includes(slot === 'glow' ? 'glow' : slot + ':' + o.id); }
 export const current = (car, slot) => { const s = save.style[car.id] || {}; return slot === 'paint' ? (s.paint ?? save.paint[car.id] ?? car.colors[0]) : (s[slot] ?? STYLE[slot].opts[0].id); };
 export function setStyle(car, slot, val) { st(car.id)[slot] = val; store(); }
 /** Today's deals: four buyable cosmetics at 30 to 60% off, the same for everyone on the same day. Resets at local midnight. */
@@ -69,6 +80,7 @@ export function buyStyle(car, slot, o) { if (STYLE[slot].global) { const r = buy
 export function lookOf(car, preview) {
   const g = slot => (preview?.slot === slot ? preview.val : current(car, slot)), p = g('paint'), prem = STYLE.paint.opts.find(o => o.id === p);
   return { color: prem ? prem.color : +p, finish: prem ? prem.finish : 'gloss', rim: STYLE.rim.opts.find(o => o.id === g('rim'))?.color, glow: STYLE.glow.opts.find(o => o.id === g('glow'))?.color ?? null, drop: STYLE.drop.opts.find(o => o.id === g('drop'))?.drop ?? 0, camber: (STYLE.camber.opts.find(o => o.id === g('camber'))?.deg ?? 0) * Math.PI / 180,
+    exhaust: EXHAUSTS.find(o => o.id === g('exhaust')) || EXHAUSTS[0],
     livery: (o => o ? cellUV('livery', o.i) : null)(LIVERIES.find(o => o.id === g('livery'))), sticker: (o => o ? cellUV('sticker', o.i) : null)(STICKERS.find(o => o.id === g('sticker'))), trail: g('trail') };
 }
 
@@ -165,6 +177,11 @@ export const MILESTONES = [
   { k: 'slips', name: 'Pink slip addict', text: n => `Open ${n} Pink Slip${n > 1 ? 's' : ''}`, tiers: [1, 10, 25, 60, 150], val: s => Object.values(s.crates).reduce((a, b) => a + (+b || 0), 0) },
   { k: 'drip', name: 'Drip', text: n => `Own ${n} cosmetics`, tiers: [3, 10, 20, 32, 44], val: s => s.items.length },
   { k: 'club', name: 'Exclusive club', text: n => `Own ${n} exclusive car${n > 1 ? 's' : ''}`, tiers: [1, 2, 4, 6], val: s => s.owned.filter(id => CARS.find(c => c.id === id)?.ex).length },
+  { k: 'air', name: 'Frequent flyer', text: n => `Launch off ${num(n)} ramp${n > 1 ? 's' : ''}`, tiers: [1, 10, 40, 120, 300, 750], val: (s, g) => s.jumps + (g?.jumps || 0) },
+  { k: 'bagman', name: 'Bag man', text: n => `Grab ${num(n)} cash bag${n > 1 ? 's' : ''}`, tiers: [1, 10, 40, 100, 250], val: (s, g) => s.bags + (g?.bags || 0) },
+  { k: 'courier', name: 'Courier', text: n => `Deliver ${num(n)} hustle job${n > 1 ? 's' : ''}`, tiers: [1, 5, 20, 60, 150], val: (s, g) => s.jobs + (g?.jobs || 0) },
+  { k: 'donuts', name: 'Smoke show', text: n => `Spin ${num(n)} donut${n > 1 ? 's' : ''} at takeovers`, tiers: [1, 10, 50, 150, 400], val: (s, g) => s.donuts + (g?.donuts || 0) },
+  { k: 'vipclub', name: 'VIP list', text: n => `Pass ${num(n)} VIP car${n > 1 ? 's' : ''}`, tiers: [1, 10, 40, 120, 300], val: (s, g) => s.vips + (g?.vips || 0) },
   { k: 'totaled', name: 'Totaled', text: n => `Wreck ${num(n)} times`, tiers: [10, 50, 150, 400, 1000], val: s => s.wrecks },
 ];
 export const msPay = i => MS_PAY[Math.min(i, MS_PAY.length - 1)];
@@ -177,7 +194,7 @@ export function checkMilestones(g) {
 }
 /** Everything waiting for the Collect button. */
 export function readyList() {
-  const out = save.missions.ready.map((r, i) => ({ kind: 'mission', i, text: r.text, pay: r.reward }));
+  const out = save.missions.ready.map((r, i) => ({ kind: 'mission', i, text: r.text, pay: r.reward, label: r.kind === 'level' ? 'Level up' : r.kind === 'mastery' ? 'Car mastery' : /^(Daily|Weekly):/.test(r.text) ? 'Mission complete' : 'Mission complete' }));
   for (const m of MILESTONES) { const c = save.ms[m.k] || 0, t = reached(m); for (let i = c; i < t; i++) out.push({ kind: 'ms', k: m.k, tier: i, text: `${m.name} ${ROMAN[i]}`, pay: msPay(i) }); }
   return out;
 }
@@ -194,7 +211,7 @@ export const CRATES = [
   { id: 'swap', name: 'Swap Meet Crate', price: 1500000, blurb: 'Better stuff from the back of the truck.', w: { common: 56, rare: 32, epic: 9.4, legendary: 2.2, mythic: .4 }, carBias: 1, color: '#2a6bd8' },
   { id: 'slip', name: 'Pink Slip', price: 5000000, blurb: 'Rare or better every time. A car is guaranteed within 15.', w: { common: 0, rare: 66, epic: 25, legendary: 7.5, mythic: 1.5 }, carBias: 1.6, pity: 15, color: '#ff4a9a' },
 ];
-const pool = r => [...CARS.filter(c => c.ex === r).map(c => ({ kind: 'car', item: c, w: 1 })), ...LIVERIES.filter(o => o.rarity === r).map(o => ({ kind: 'livery', item: o, w: 1 })), ...STICKERS.filter(o => o.rarity === r).map(o => ({ kind: 'sticker', item: o, w: 1 })), ...TRAILS.filter(o => o.rarity === r).map(o => ({ kind: 'trail', item: o, w: 1 }))];
+const pool = r => [...CARS.filter(c => c.ex === r && !c.level).map(c => ({ kind: 'car', item: c, w: 1 })), ...LIVERIES.filter(o => o.rarity === r && !o.src).map(o => ({ kind: 'livery', item: o, w: 1 })), ...STICKERS.filter(o => o.rarity === r && !o.src).map(o => ({ kind: 'sticker', item: o, w: 1 })), ...TRAILS.filter(o => o.rarity === r && !o.src).map(o => ({ kind: 'trail', item: o, w: 1 }))];
 export const carOdds = c => { const W = Object.values(c.w).reduce((a, b) => a + b, 0); let p = 0; for (const r of RARITIES) { const P = pool(r); const cars = P.filter(x => x.kind === 'car').length; if (!P.length || !c.w[r]) continue; const tot = P.reduce((a, x) => a + (x.kind === 'car' ? c.carBias : 1), 0); p += c.w[r] / W * cars * c.carBias / tot; } return p; };
 export function openCrate(id) {
   const c = CRATES.find(x => x.id === id); if (save.points < c.price) return null; save.points -= c.price; save.crates[id] = (save.crates[id] || 0) + 1;

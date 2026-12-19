@@ -4,7 +4,7 @@ let ok = true;
 export const DEFAULT_KEYS = { accel: 'KeyW', brake: 'KeyS', left: 'KeyA', right: 'KeyD', handbrake: 'Space', boost: 'ShiftLeft', camera: 'KeyC', horn: 'KeyH', song: 'KeyN', hop: 'KeyQ', ability: 'KeyE', radio: 'KeyR' };
 const defaults = () => ({
   owner: '', points: 0, owned: ['ls400'], selected: 'ls400', paint: {},
-  best: 0, distance: 0, timeDriven: 0, driftTotal: 0, upgradesBought: 0, upgrades: {}, style: {}, ms: {}, missions: { active: [], done: 0, ready: [] }, msSeen: {}, items: [], crates: {}, pity: 0, nearMisses: 0, highestCombo: 0, games: 0, earned: 0, topSpeed: 0, wrecks: 0, insaneTotal: 0, perDone: { d: 0, w: 0 }, periodic: { day: '', week: '', daily: [], weekly: [] },
+  best: 0, distance: 0, timeDriven: 0, driftTotal: 0, upgradesBought: 0, upgrades: {}, style: {}, ms: {}, missions: { active: [], done: 0, ready: [] }, msSeen: {}, items: [], crates: {}, pity: 0, nearMisses: 0, highestCombo: 0, games: 0, earned: 0, topSpeed: 0, wrecks: 0, insaneTotal: 0, xp: 0, xpMigrated: false, mastery: {}, masteryPaid: {}, garage: {}, incomeTotal: 0, daily: { last: '', streak: 0, total: 0 }, seenVersion: '', jumps: 0, bestJump: 0, bags: 0, cashTotal: 0, jobs: 0, vips: 0, donuts: 0, takeovers: 0, perDone: { d: 0, w: 0 }, periodic: { day: '', week: '', daily: [], weekly: [] },
   settings: { master: .8, music: .75, musicOn: true, shuffle: true, station: '', sfx: .85, quality: 'high', sensitivity: .5, shake: true, keys: { ...DEFAULT_KEYS } },
 });
 /** Fills a stored object out with defaults, so old or partial saves still load. */

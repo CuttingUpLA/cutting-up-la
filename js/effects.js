@@ -1,4 +1,5 @@
 // Particles (sparks, smoke, fire, glass), tyre marks and the blast light.
+import { TRAILS } from './cosmetics.js';
 import * as THREE from 'three';
 import { glowTexture } from './textures.js';
 const _C = THREE.Color;
@@ -58,7 +59,7 @@ export class Effects {
   engineSmoke(x, y, z, k) { this.smoke.emit(x + R(-.3, .3), y, z, R(-.3, .3), R(1, 2), R(1, 3), R(.6, 1.2), .3, 1.7, k > .7 ? [.02, .02, .02] : [.2, .19, .18], .3 * k + .1, { drag: .8 }); }
   /** Boost exhaust in the style the player bought. */
   trail(kind, x, y, z, t) {
-    const C = { ember: [5, 1.6, .25], toxic: [1, 5, .6], neon: [5, .6, 3.4] }[kind];
+    const C = TRAILS.find(o => o.id === kind)?.col; // simple colored flames, including the v1.5 trails
     if (C) return this.fire.emit(x, y, z, R(-.2, .2), R(.1, .5), R(.5, 3), R(.08, .16), .4, .07, C, .9);
     if (kind === 'rainbow') { const h = (t * .9 + Math.random() * .08) % 1, c = new _C().setHSL(h, 1, .55); return this.fire.emit(x, y, z, R(-.2, .2), R(.1, .5), R(.5, 3), R(.12, .22), .42, .08, [c.r * 5, c.g * 5, c.b * 5], .9); }
     if (kind === 'ghost') { this.smoke.emit(x, y, z, R(-.2, .2), R(.1, .5), R(1, 3), R(.9, 1.6), .3, 2.6, [.86, .9, .98], .32, { drag: .5 }); return this.fire.emit(x, y, z, 0, 0, R(.5, 2), R(.05, .1), .3, .05, [2.4, 2.6, 3.2], .6); }
@@ -69,6 +70,7 @@ export class Effects {
   }
   streak(x, y, z) { this.fire.emit(x, y, z, 0, 0, 0, .6, .26, .18, [5, .35, .2], .85); }
   slurp(x, y, z) { for (let i = 0; i < 40; i++) { const a = R(0, 6.28), v = R(2, 7); this.fire.emit(x, y, z, Math.cos(a) * v, R(1, 6), Math.sin(a) * v, R(.4, .9), .12, .04, Math.random() < .5 ? [1, 3, 7] : [6, 1, 2.4], 1, { g: 9, drag: .8 }); } }
+  cash(x, y, z, k = 1) { for (let i = 0; i < 26 * k; i++) { const a = R(0, 6.28), v = R(1.5, 5) * Math.sqrt(k); this.fire.emit(x, y, z, Math.cos(a) * v, R(1.5, 6), Math.sin(a) * v, R(.4, .9), .12, .03, k > 1 ? [3, 2.2, .4] : [.6, 3, .8], .9); } }
   flame(x, y, z, vz = 0) { this.fire.emit(x, y, z, R(-.2, .2), R(.1, .5), vz + R(.5, 3), R(.06, .13), .34, .06, [.9, 1.5, 5], .9); }
   burn(x, y, z) { this.fire.emit(x + R(-.8, .8), y + R(-.2, .4), z + R(-1.3, 1.3), R(-.3, .3), R(1.2, 3.2), R(-.3, .3), R(.35, .9), R(.7, 1.2), .2, [2.4, R(.55, .95), .08], .3); if (Math.random() < .4) this.smoke.emit(x + R(-.8, .8), y + .9, z + R(-1, 1), R(-.4, .4), R(2, 4), R(-.3, .3), R(1.2, 2.4), .8, 4.4, [.015, .013, .012], .5, { drag: .5 }); }
   explode(x, y, z, vz) {

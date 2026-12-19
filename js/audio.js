@@ -43,7 +43,7 @@ class AudioSystem {
     if (it.s !== undefined) { if (this.radioEl) this.radioEl.pause(); this.beats.play(it.s, this.ctx.currentTime + .08); }
     else {
       this.beats.stop(); let el = this.radioEl;
-      if (!el) { el = this.radioEl = new Audio(); el.preload = 'auto'; this.radioGain = this.ctx.createGain(); this.ctx.createMediaElementSource(el).connect(this.radioGain); this.radioGain.connect(this.trackIn); el.onended = () => this.nextItem(); el.onerror = () => { if (++this.fails < 6) setTimeout(() => this.nextItem(), 400); }; el.onplaying = () => { this.fails = 0; }; }
+      if (!el) { el = this.radioEl = new Audio(); el.preload = 'auto'; el.preservesPitch = true; this.radioGain = this.ctx.createGain(); this.ctx.createMediaElementSource(el).connect(this.radioGain); this.radioGain.connect(this.trackIn); el.onended = () => this.nextItem(); el.onerror = () => { if (++this.fails < 6) setTimeout(() => this.nextItem(), 400); }; el.onplaying = () => { this.fails = 0; }; }
       this.radioGain.gain.setValueAtTime(FILE_GAIN[it.f] ?? .5, this.ctx.currentTime); el.src = 'music/' + it.f + '.mp3'; if (this.cfg.musicOn) el.play().catch(() => {});
     }
     this.onTrack?.(itemName(it), itemBy(it));
@@ -66,8 +66,8 @@ class AudioSystem {
     }
     let mean = 0, pk = 0; for (const v of d) mean += v; mean /= len; for (let i = 0; i < len; i++) { d[i] = Math.tanh((d[i] - mean) * (harsh ? e.drive : .7)); pk = Math.max(pk, Math.abs(d[i])); } for (let i = 0; i < len; i++) d[i] /= pk || 1; return b;
   }
-  engine(car) {
-    if (!this.ctx) return; this.engineOff(.08); const c = this.ctx, e = car.engine, key = car.id, b = this.engines[key] ??= [this.engineBuffer(e, false), this.engineBuffer(e, true)];
+  engine(car, ex) {
+    if (!this.ctx) return; this.engineOff(.08); const c = this.ctx, e = ex && ex.id !== 'stock' ? { ...car.engine, ...ex.mod(car.engine) } : car.engine, key = car.id + ':' + (ex?.id || 'stock'), b = this.engines[key] ??= [this.engineBuffer(e, false), this.engineBuffer(e, true)];
     const mix = c.createGain(); mix.gain.value = 0; const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = .8; lp.frequency.value = 500; const body = c.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = e.f1 * 1.5; body.gain.value = 5; body.Q.value = .9;
     const mk = bf => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = bf; s.loop = true; g.gain.value = 0; s.connect(g); g.connect(lp); s.start(); return { s, g }; };
     const soft = mk(b[0]), hard = mk(b[1]); lp.connect(body); body.connect(mix); mix.connect(this.world);
@@ -87,7 +87,7 @@ class AudioSystem {
     }
     const v = clamp(o.v / 75); set(this.wind.g, v * v * .34, .1); set(this.wind.f, 350 + v * 900, .1); set(this.tyre.g, Math.min(1, o.v / 25) * .15, .1); set(this.hiss.g, v * .035, .1); // wet-road hiss
     const k = clamp(o.skid ?? 0); set(this.skid1.g, k * .5, .03); set(this.skid2.g, k * k * .28, .03); set(this.skid1.f, 1000 + v * 330 + Math.sin(t * 23) * 50, .02);
-    set(this.boostN.g, o.boost ? .13 : 0, .08); set(this.boostN.f, 700 + v * 1500, .1); set(this.world.frequency, sl < .9 ? 420 : 20000, .05); set(this.trackLP.frequency, sl < .9 ? 650 : 20000, .08);
+    set(this.boostN.g, o.boost ? .13 : 0, .08); set(this.boostN.f, 700 + v * 1500, .1); set(this.world.frequency, sl < .9 ? 420 : 20000, .05); set(this.trackLP.frequency, o.cine ? 480 : sl < .9 ? 1600 : 20000, o.cine ? .12 : .25); // jumps: muffle the music for a cinematic beat
   }
   quiet() { if (!this.ctx) return; this.engineOff(); this.drive({ rpm: 0, redline: 1, load: 0, v: 0, skid: 0 }); }
 
@@ -116,6 +116,16 @@ class AudioSystem {
   comboUp(m) { if (this.ctx) { this.tone(mtof(52 + m), 0, .5, .12, { type: 'sawtooth', lp: 1800, to: mtof(64 + m), glide: .12, verb: 1 }); this.tone(60, 0, .35, .4, { to: 36 }); } }
   slurp() { if (!this.ctx) return; this.burst(0, .5, .4, { f: 1800, to: 300, q: 4 }); for (let i = 0; i < 6; i++) this.tone(R(500, 1100), .08 + i * .05, .08, .1, { to: R(900, 1600) }); [72, 76, 79, 84].forEach((m, i) => this.tone(mtof(m), .25 + i * .05, .35, .1, { type: 'triangle', verb: 1 })); }
   coin(i, n) { if (this.ctx) this.tone(mtof(76 + (i % 5) * 2 + Math.floor(i / 5) * 2), 0, .18, .07, { type: 'triangle', verb: 1 }); }
+  /** v1.5 sounds */
+  cash(i = 0) { if (this.ctx) { this.tone(mtof(84 + (i % 4) * 2), 0, .16, .08, { type: 'square', lp: 4200 }); this.tone(mtof(91 + (i % 4) * 2), .045, .22, .07, { type: 'triangle', verb: 1 }); } }
+  bag() { if (!this.ctx) return; this.burst(0, .12, .35, { f: 3200, q: 1.5 }); [72, 76, 79, 84, 88].forEach((m, i) => this.tone(mtof(m), .05 + i * .045, .5, .1, { type: 'triangle', verb: 1 })); this.tone(70, 0, .45, .5, { to: 40 }); }
+  levelUp() { if (!this.ctx) return; [[60, 0], [64, .09], [67, .18], [72, .27], [76, .4], [79, .4], [84, .4]].forEach(([m, t]) => this.tone(mtof(m), t, .9, .11, { type: 'sawtooth', lp: 2600, verb: 1 })); this.burst(.38, .6, .18, { f: 7000, q: 1.2, verb: 1 }); this.tone(65, .38, .8, .5, { to: 35 }); }
+  vip() { if (this.ctx) [88, 91, 96].forEach((m, i) => this.tone(mtof(m), i * .07, .35, .07, { type: 'triangle', verb: 1 })); }
+  launch() { if (!this.ctx) return; this.burst(0, .5, .3, { f: 900, to: 3200, q: 1, dest: this.world }); this.tone(90, 0, .3, .35, { to: 160, dest: this.world }); }
+  land(k) { if (!this.ctx) return; this.tone(70, 0, .35, .7 * k, { to: 30, dest: this.world }); this.burst(0, .18, .4 * k, { f: 600, to: 150, type: 'lowpass', dest: this.world }); }
+  flutter(k = 1) { if (!this.ctx) return; for (let i = 0; i < 7; i++) this.burst(i * .045, .035, .12 * k * (1 - i / 9), { f: 1800 - i * 120, q: 4, dest: this.world }); this.burst(0, .22, .14 * k, { f: 5200, to: 2400, q: 1.4, dest: this.world }); }
+  crowd(k = 1) { if (!this.ctx) return; for (let i = 0; i < 3; i++) this.burst(i * .08, 1.1 + Math.random() * .5, .12 * k, { f: 900 + Math.random() * 900, q: .7, verb: 1 }); }
+  job(ok) { if (!this.ctx) return; (ok ? [67, 71, 74, 79] : [62, 58, 55]).forEach((m, i) => this.tone(mtof(m), i * .08, .4, .1, { type: 'square', lp: 2400, verb: 1 })); }
   cashed() { if (!this.ctx) return; [60, 64, 67, 72, 76].forEach((m, i) => this.tone(mtof(m), i * .03, .7, .1, { type: 'triangle', verb: 1 })); this.burst(0, .3, .2, { f: 5000, q: 2 }); this.tone(55, 0, .5, .3, { to: 40 }); }
   rattle(k) { if (this.ctx) { this.burst(0, .07, .15 + k * .25, { f: 400 + k * 600, q: 3 }); this.tone(90 + k * 60, 0, .08, .2 * k, { type: 'square', lp: 400 }); } }
   riser(len) { if (!this.ctx) return; this.burst(0, len, .35, { f: 300, to: 4000, q: 3, atk: len * .9 }); this.tone(110, 0, len, .12, { type: 'sawtooth', to: 440, lp: 1200, atk: len * .8 }); }
@@ -143,4 +153,10 @@ class AudioSystem {
   playItemOf(stationId, k) { const S = STATIONS.find(s => s.id === stationId); if (!S?.items) return; if (this.station !== stationId) this.setStation(stationId, true); const want = S.items[k], i = this.queue.findIndex(q => q.s === want.s && q.f === want.f); this.stopRadio(); this.qi = i < 0 ? 0 : i; this.playItem(); }
 }
 const pickHorn = () => [311, 349, 370, 415, 440][Math.floor(Math.random() * 5)];
+/** Slow every music source down together (synth beats, radio mp3s and Your Tapes), keeping the pitch. */
+AudioSystem.prototype.musicRate = function (r) {
+  r = Math.round(Math.max(.4, Math.min(1, r)) * 40) / 40; if (r === this.mRate) return; this.mRate = r; // small steps so media elements don't stutter
+  this.beats?.setRate(r);
+  for (const el of [this.radioEl, this.tapeEl?.()]) if (el) { el.preservesPitch = true; el.playbackRate = r; } // slower, same key
+};
 export const audio = new AudioSystem();

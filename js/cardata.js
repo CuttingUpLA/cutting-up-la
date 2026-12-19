@@ -382,6 +382,45 @@ export const CARS = [
     },
   },
 ];
+// Level-up cars (v1.5): variants built on existing bodies, unlocked only by reaching a player level.
+{
+  const base = id => CARS.find(c => c.id === id);
+  const cr = base('crenshaw'), sl = base('sleeper'), an = base('angels');
+  CARS.push(
+    { ...cr, id: 'whittier', name: "Whittier '79 Cruiser", short: "WHITTIER '79", year: 1979, ex: 'epic', level: 15, tag: 'Square body, swivel seats, switches in the glovebox. Level 15 reward.',
+      colors: [0x6a1420, 0x14243f, 0xd8cfb8, 0x2b2f1e, 0x0c0d10],
+      phys: { ...cr.phys, top: 180, accel: 10.4, grip: 7, lat: 14 },
+      shape: { ...cr.shape, L: 5.2, H: 1.4, wb: 2.95, belt: .95, top: [[-2.6, .95], [-1.9, .97], [-.7, .96], [.5, .94], [1.5, .9], [2.6, .86]], ws: .9, rr: -1.1, rg: -1.65, cp: [-1.3, -1.05], roofR: .03, rimColor: 0xe8eaee, paint2: 0xe8dcc0 } },
+    { ...sl, id: 'inglewood', name: "Inglewood '87 Turbo Coupe", short: "INGLEWOOD '87", year: 1987, ex: 'legendary', level: 30, tag: 'All black everything. Turbo V6 that eats V8s for lunch. Level 30 reward.',
+      colors: [0x0b0b0d, 0x1a1a1e, 0x3a0d12, 0x6e7078, 0xd8d4c8],
+      phys: { top: 194, accel: 13.4, brake: 15.5, grip: 7.8, turn: 3.2, lat: 15.5, mass: 1.6, roll: .9, boost: 1.4 },
+      engine: { cyl: 6, f1: 105, f2: 300, dec: 80, uneven: .22, drive: 3.0, tone: 1700, gain: 1.15, idle: 700, turbo: 1.8 },
+      shape: { ...sl.shape, L: 4.85, H: 1.38, paint2: undefined, top: [[-2.425, .98], [-1.5, .99], [0, .97], [1.0, .95], [1.8, .9], [2.425, .78]], rr: -1.55, rg: -2.15, cp: [-1.6, -1.45], doors: [[.9, .02], [-.45, -.01]], handles: [.15], pillars: [], bands: [], rimColor: 0x111113, tw: .22 } },
+    { ...an, id: 'hills', name: 'Hollywood Hills Hyper', short: 'HILLS HYPER', year: 2028, ex: 'mythic', level: 50, tag: 'Long-tail one-off, hand-built in a canyon garage. Level 50 reward.',
+      colors: [0x0d5c5a, 0xe9e7e2, 0x101012, 0xd8541a, 0x3a1a6a],
+      phys: { ...an.phys, top: 236, accel: 15.4, grip: 9.8, turn: 4.4 },
+      engine: { ...an.engine, cyl: 10, f1: 200, f2: 560, uneven: .1, tone: 2600 },
+      shape: { ...an.shape, L: 5.15, W: 2.06, H: 1.04, wb: 2.9, fo: 1.05, belt: .6, edge: .05, tumble: .04, kf: .16, kr: .02, cf: .6, cr: .12, pe: 2.6, flare: .02, flareF: 0, hips: 1.1, crease: .5, // flat hood: no bulges over the front wheels
+        top: [[-2.575, .74], [-2.2, .78], [-1.5, .8], [-.7, .77], [0, .7], [.7, .64], [1.4, .625], [2.05, .61], [2.4, .56], [2.575, .46]], // flat hood level with the beltline // nose low, long tail that stays high and ends in a flat Kamm cut
+        ws: 1.05, rf: .45, rr: -.35, rg: -1.55, cp: [-.75, -.45], cpPow: .6, gwt: .38, gwb: .6, cabTaper: .12, wsC: .14, rgC: .2, roofR: .1, // cab pushed forward, teardrop canopy
+        bumpF: [.24, 0], bumpR: [.5, 0], rakeF: -.04, rakeR: 0, bowF: .1, bowR: .0, crown: .006, noseR: .04,
+        doors: [[1.0, .1], [-.3, -.08]],
+        front: [
+          { k: 'drl', q: [[-.6, .4], [.6, .4], [.6, .425], [-.6, .425]], mid: 1, nx: 24, e: .016 }, // full-width light bar
+          { k: 'trim', q: R(-.55, .55, .12, .3), mid: 1, slats: [-.53, .53, .13, .29, 4, 'h', 'trim'], sc: 0x0a0a0a },
+        ],
+        rear: [
+          { k: 'tail', c: [.78, .64, .065], e: .014 }, { k: 'tail', c: [.56, .64, .065], e: .014 }, // quad round tail lights
+          { k: 'trim', q: R(-.92, .92, .1, .42), mid: 1, slats: [-.9, .9, .12, .4, 7, 'v', 'trim'], sc: 0x0a0a0a }, // big diffuser
+        ], exhaust: [[.12, .055]],
+        rim: .27, rimColor: 0xd8541a, spokes: { n: 7, w: .04 }, tw: .3, caliper: 0xd8541a, lip: .08,
+        extra: [
+          { k: 'paint', y: .78, f: -1.7, w: .02, h: .14, d: 1.1, o: { rx: -.08 } }, // shark fin down the spine
+          { k: 'trim', x: .38, y: .78, f: -2.32, w: .03, h: .5, d: .16, color: 0x101012 }, { k: 'trim', x: -.38, y: .78, f: -2.32, w: .03, h: .5, d: .16, color: 0x101012 }, // swan-neck wing stands
+          { k: 'trim', y: 1.27, f: -2.36, w: 1.9, h: .045, d: .42, color: 0x101012 }, { k: 'trim', x: .95, y: 1.18, f: -2.36, w: .03, h: .16, d: .46, color: 0x101012 }, { k: 'trim', x: -.95, y: 1.18, f: -2.36, w: .03, h: .16, d: .46, color: 0x101012 },
+        ] } },
+  );
+}
 
 export const carById = id => CARS.find(c => c.id === id) || CARS[0];
 

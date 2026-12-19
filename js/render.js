@@ -147,7 +147,7 @@ export class Renderer {
     this.resize();
   }
   resize() {
-    const w = Math.max(2, innerWidth), h = Math.max(2, innerHeight), pr = Math.max(.4, Math.min(devicePixelRatio || 1, this.q.ratio) * this.scale);
+    const w = Math.max(2, innerWidth), h = Math.max(2, innerHeight); this.sized = [innerWidth, innerHeight]; const pr = Math.max(.4, Math.min(devicePixelRatio || 1, this.q.ratio) * this.scale);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     this.gl.setPixelRatio(pr); this.gl.setSize(w, h, false);
     this.composer.setPixelRatio(pr); this.composer.setSize(w, h);
@@ -157,6 +157,7 @@ export class Renderer {
   }
   /** Drops or restores internal resolution to hold the frame rate. */
   adapt(dt) {
+    this.age = (this.age || 0) + dt; if (this.age < 6 || dt > .25) return; // ignore loading hitches and the first seconds after startup
     if (dt > 1 / 42) { this.slow += dt; this.fast = 0; } else { this.slow = Math.max(0, this.slow - dt * .5); if (dt < 1 / 57) this.fast += dt; }
     if (this.slow > 1.4 && this.scale > .5) { this.scale = Math.max(.5, this.scale - .12); this.slow = 0; this.fast = -20; this.resize(); }
     else if (this.fast > 12 && this.scale < 1) { this.scale = Math.min(1, this.scale + .08); this.fast = 0; this.resize(); }

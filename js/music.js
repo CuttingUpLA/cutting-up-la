@@ -29,7 +29,7 @@ export const playlist = {
     let t; if (this.shuffle && T.length > 1) { const pool = T.filter(x => !this.played.includes(x.id)); t = (pool.length ? pool : T.filter(x => x.id !== this.last))[Math.floor(Math.random() * (pool.length || T.length - 1))]; if (!pool.length) this.played = []; }
     else { const i = T.findIndex(x => x.id === this.last); t = T[(i + 1) % T.length]; }
     this.played.push(t.id); this.last = t.id; this.cur = t;
-    const el = this.el = new Audio(URL.createObjectURL(t.blob)); el.onended = () => this.next(); el.onerror = () => setTimeout(() => this.next(), 300);
+    const el = this.el = new Audio(URL.createObjectURL(t.blob)); el.preservesPitch = true; el.playbackRate = audio.mRate || 1; el.onended = () => this.next(); el.onerror = () => setTimeout(() => this.next(), 300);
     audio.ctx.createMediaElementSource(el).connect(audio.trackIn);
     if (audio.cfg.musicOn && audio.station === 'tapes') { el.play().catch(() => {}); this.onPlay?.(t); } this.onChange?.();
   },
